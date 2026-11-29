@@ -11,7 +11,7 @@ import { fmt } from "@/lib/i18n/dict";
 import { getDict } from "@/lib/i18n/server";
 import { debtRemaining } from "@/lib/planning";
 import { recordDaretPayment, removeDaret, setDaretClosed, setRoundClosed, updateDaret } from "@/lib/daret";
-import { debtEditSchema, debtRepaySchema, positiveAmount } from "@/lib/schemas";
+import { debtEditSchema, debtRepaySchema, loanOptionsSchema, positiveAmount } from "@/lib/schemas";
 import { invalid } from "@/lib/form-errors";
 
 // Toutes ces actions : utilisateur pris dans la session, client soumis à la RLS,
@@ -168,8 +168,15 @@ export async function createDebt(_prev: ActionState, formData: FormData): Promis
       note: formData.get("note") ?? "",
     });
   if (!parsed.success) return invalid(parsed.error);
+  // Prêt (lot I) : mensualité, jour d'échéance, compte habituel — facultatifs.
+  const options = loanOptionsSchema(t.errors).safeParse({
+    monthly_installment: formData.get("monthly_installment"),
+    due_day: formData.get("due_day"),
+    account_id: formData.get("loan_account_id"),
+  });
+  if (!options.success) return invalid(options.error);
 
-  const { error } = await supabase.from("debts").insert({ ...parsed.data, user_id: user.id });
+  const { error } = await supabase.from("debts").insert({ ...parsed.data, ...options.data, user_id: user.id });
   if (error) return { error: c.debtInvalid };
   refresh();
   return { notice: c.saved };
@@ -238,11 +245,18 @@ export async function updateDebt(_prev: ActionState, formData: FormData): Promis
     direction: formData.get("direction") ?? undefined,
   });
   if (!parsed.success) return invalid(parsed.error);
+  const options = loanOptionsSchema(t.errors).safeParse({
+    monthly_installment: formData.get("monthly_installment"),
+    due_day: formData.get("due_day"),
+    account_id: formData.get("loan_account_id"),
+  });
+  if (!options.success) return invalid(options.error);
   const { id, direction, ...fields } = parsed.data;
+  const values = { ...fields, ...options.data };
 
   const { data, error } = await supabase
     .from("debts")
-    .update(direction ? { ...fields, direction } : fields)
+    .update(direction ? { ...values, direction } : values)
     .eq("id", id)
     .eq("user_id", user.id)
     .select("id");

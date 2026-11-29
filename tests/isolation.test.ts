@@ -716,6 +716,41 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
     expect(lateTx!.daret_contribution_round_id).toBe(late!.id);
   });
 
+  // -------------------------------------------------------------------------
+  // Lot I : prêts empruntés / accordés, remboursements partiels
+  // -------------------------------------------------------------------------
+  it("prêts : remboursements partiels, soldé puis de nouveau en cours, hors des totaux du mois", async () => {
+    const { data: bank } = await me.client.from("accounts").select("id").eq("name", "Banque H").single();
+    const { data: loanRow, error } = await me.client
+      .from("debts")
+      .insert({ user_id: me.id, person: "Oncle Driss", direction: "i_owe", amount: 600, monthly_installment: 200, due_day: 5, account_id: bank!.id })
+      .select("id, status, remaining_amount").single();
+    expect(error).toBeNull();
+    expect(loanRow).toMatchObject({ status: "active", remaining_amount: 600 });
+    const state = async () =>
+      (await me.client.from("debts").select("paid, remaining_amount, status").eq("id", loanRow!.id).single()).data;
+    const flows = async () => (await me.client.from("monthly_flows").select("month, currency, income, expense").order("month")).data;
+    const before = await flows();
+
+    const { data: r1 } = await me.client
+      .from("transactions").insert({ user_id: me.id, account_id: bank!.id, kind: "expense", amount: 200, debt_id: loanRow!.id })
+      .select("id").single();
+    expect(await state()).toEqual({ paid: 200, remaining_amount: 400, status: "active" });
+    await me.client.from("transactions").insert({ user_id: me.id, account_id: bank!.id, kind: "expense", amount: 400, debt_id: loanRow!.id });
+    expect(await state()).toEqual({ paid: 600, remaining_amount: 0, status: "paid_off" });
+    expect(await flows()).toEqual(before); // remboursements : ni dépense ni revenu de consommation
+
+    // Historique (lot B) : supprimer un remboursement fait repasser en cours.
+    await me.client.from("transactions").delete().eq("id", r1!.id);
+    expect(await state()).toEqual({ paid: 400, remaining_amount: 200, status: "active" });
+
+    // Le reste dû n'est jamais saisi à la main ; maman ne voit pas ce prêt.
+    const forged = await me.client.from("debts").update({ remaining_amount: 0 }).eq("id", loanRow!.id);
+    expect(forged.error).not.toBeNull();
+    const { data: seen } = await mom.client.from("debts").select("id").eq("id", loanRow!.id);
+    expect(seen).toEqual([]);
+  });
+
   it("supprimer le compte de maman n'affecte pas mes données", async () => {
     const { count: before } = await me.client
       .from("transactions").select("*", { count: "exact", head: true });

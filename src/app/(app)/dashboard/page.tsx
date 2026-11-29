@@ -15,6 +15,7 @@ import { deleteTransaction } from "./actions";
 import { BankInbox, type PendingBankNotification } from "./bank-inbox";
 import { SpendingCard, type CategorySpending } from "./spending-card";
 import { detectRecurring, perDayAfterRecurring, unpaidRecurring } from "@/lib/spending-insights";
+import { installmentsDue, type Repayment } from "@/lib/loans";
 
 
 // Couleurs douces pour distinguer les catégories d'un coup d'œil.
@@ -61,12 +62,17 @@ export default async function DashboardPage() {
       .from("darets")
       .select("name, contribution, members, my_turn, start_month, last_paid_month, received")
       .eq("user_id", user.id),
-    supabase.from("debts").select("person, direction, amount, paid, due_date").eq("user_id", user.id).is("closed_at", null),
+    supabase
+      .from("debts")
+      .select("id, person, direction, amount, paid, due_date, monthly_installment, due_day, status")
+      .eq("user_id", user.id)
+      .is("closed_at", null),
     supabase
       .from("transactions")
       .select(
         `id, account_id, kind, amount, occurred_on, description, source, transfer_id, categories(name, key),
          goal:goals!transactions_savings_goal_fk(name),
+         debt:debts!transactions_debt_fk(person),
          contribution:daret_rounds!transactions_daret_contribution_fk(round_no, darets(name)),
          pot:daret_rounds!transactions_daret_pot_fk(round_no, darets(name))`,
       )
@@ -130,7 +136,7 @@ export default async function DashboardPage() {
     supabase.from("categories").select("id, name, key").eq("user_id", user.id),
     supabase
       .from("transactions")
-      .select("amount, occurred_on, category_id, description, transfer_id, debt_id, account_id")
+      .select("id, amount, occurred_on, category_id, description, transfer_id, debt_id, account_id")
       .eq("user_id", user.id)
       .eq("kind", "expense")
       .gte("occurred_on", fourMonthsAgo),
@@ -158,7 +164,17 @@ export default async function DashboardPage() {
     (recentExpenses ?? []).filter((e) => accountCurrency.get(e.account_id) === mainCurrency),
     today,
   );
-  const pendingRecurring = unpaidRecurring(recurring);
+  const recurringExpenses = unpaidRecurring(recurring);
+  // Mensualités d'emprunts encore dues ce mois-ci (lot I) : charges récurrentes connues.
+  const loanInstallments = installmentsDue(
+    (debts ?? []) as Parameters<typeof installmentsDue>[0],
+    (recentExpenses ?? []).filter((e) => e.debt_id) as Repayment[],
+    today,
+  );
+  const pendingRecurring = {
+    count: recurringExpenses.count + loanInstallments.count,
+    total: Math.round((recurringExpenses.total + loanInstallments.total) * 100) / 100,
+  };
 
   // Messages bancaires en attente (carte « À confirmer »).
   const [{ data: pendingBank }, { data: bankSettings }] = await Promise.all([
@@ -393,6 +409,7 @@ export default async function DashboardPage() {
                     // Opération reliée à une cotisation ou à une cagnotte de daret (lot F).
                     const daretLink = daretLinkOf(tx);
                     const goalName = (tx.goal as unknown as { name: string } | null)?.name ?? null;
+                    const debtPerson = (tx.debt as unknown as { person: string } | null)?.person ?? null;
                     const daretLabel = daretLink
                       ? fmt(daretLink.role === "pot" ? t.carnet.linkedPot : t.carnet.linkedContribution, daretLink)
                       : null;
@@ -409,10 +426,11 @@ export default async function DashboardPage() {
                           <strong dir="auto">{title}</strong>
                           <span>{[cat, accountLabel].filter(Boolean).join(" · ")}</span>
                           {daretLabel && <span className="badge tx-link" dir="auto">{daretLabel}</span>}
-                          {(tx.transfer_id || tx.source === "bank_sms" || goalName) && (
+                          {(tx.transfer_id || tx.source === "bank_sms" || goalName || debtPerson) && (
                             <span className="tx-pills">
                               {tx.transfer_id && <span className="badge tx-link">{t.bank.pillTransfer}</span>}
                               {goalName && <span className="badge ok tx-link" dir="auto">{fmt(t.goals.linkedGoal, { name: goalName })}</span>}
+                              {debtPerson && <span className="badge tx-link" dir="auto">{fmt(t.carnet.linkedRepayment, { person: debtPerson })}</span>}
                               {tx.source === "bank_sms" && <span className="badge ai tx-link">{t.bank.pillSms}</span>}
                             </span>
                           )}

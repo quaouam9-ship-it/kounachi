@@ -204,3 +204,19 @@ export const categoryBudgetSchema = (e: Dict["errors"]) =>
     category_id: z.uuid(e.categoryNotFound),
     monthly_limit: positiveAmount(e),
   });
+
+// ---------------------------------------------------------------------------
+// Prêts empruntés / accordés (lot I) : options d'une dette
+// ---------------------------------------------------------------------------
+export const loanOptionsSchema = (e: Dict["errors"]) =>
+  z.object({
+    monthly_installment: z.preprocess(
+      (v) => (v === "" || v == null ? null : cleanAmountInput(v)),
+      z.coerce.number(e.invalidAmount).finite(e.invalidAmount).min(0, e.invalidAmount).max(1e11, e.amountTooBig).nullable(),
+    ),
+    due_day: z.preprocess(
+      (v) => (v === "" || v == null ? null : typeof v === "string" ? toLatinDigits(v).trim() : v),
+      z.coerce.number(e.invalidDueDay).int(e.invalidDueDay).min(1, e.invalidDueDay).max(31, e.invalidDueDay).nullable(),
+    ),
+    account_id: z.preprocess((v) => (v === "" || v == null ? null : v), z.uuid(e.accountNotFound).nullable()),
+  });

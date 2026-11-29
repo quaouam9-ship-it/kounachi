@@ -7,6 +7,7 @@ import { fmt, intlLocale } from "@/lib/i18n/dict";
 import { getDict, getLang } from "@/lib/i18n/server";
 import { ROUND_COLUMNS, type DaretRound } from "@/lib/daret";
 import { debtRemaining } from "@/lib/planning";
+import type { Repayment } from "@/lib/loans";
 import { AmountInput } from "@/components/amount-input";
 import { DaretItem, type Daret } from "./daret-item";
 import { DebtItem, type Debt } from "./debt-item";
@@ -27,7 +28,7 @@ export default async function CarnetPage() {
       .order("created_at"),
     supabase
       .from("debts")
-      .select("id, person, direction, amount, paid, due_date, note, closed_at")
+      .select("id, person, direction, amount, paid, due_date, note, closed_at, monthly_installment, due_day, account_id, status")
       .eq("user_id", user.id)
       .order("due_date", { ascending: true, nullsFirst: false }),
     supabase.from("accounts").select("id, name, currency").eq("user_id", user.id).eq("archived", false).order("created_at"),
@@ -53,13 +54,15 @@ export default async function CarnetPage() {
   }
 
   // Remboursements reliés à chaque dette (une dette qui en a ne peut pas être supprimée).
+  // Ils forment aussi la chronologie des versements de chaque prêt (lot I).
   const { data: repayments } = await supabase
     .from("transactions")
-    .select("debt_id")
+    .select("id, debt_id, amount, occurred_on, account_id")
     .eq("user_id", user.id)
     .not("debt_id", "is", null);
+  const loanRepayments = (repayments ?? []) as Repayment[];
   const linked = new Map<string, number>();
-  for (const r of repayments ?? []) linked.set(r.debt_id!, (linked.get(r.debt_id!) ?? 0) + 1);
+  for (const r of loanRepayments) linked.set(r.debt_id, (linked.get(r.debt_id) ?? 0) + 1);
 
   const currency = settings?.currency ?? DEFAULT_CURRENCY;
   const money = (n: number | string) => formatMoney(n, currency, locale);
@@ -164,7 +167,7 @@ export default async function CarnetPage() {
         {activeDebts.length ? (
           <div className="item-list">
             {activeDebts.map((d) => (
-              <DebtItem key={d.id} d={d} t={t} money={money} currency={currency} locale={locale} formatDate={formatDate} today={today} accountSelect={accountSelect} linkedCount={linked.get(d.id) ?? 0} />
+              <DebtItem key={d.id} d={d} t={t} money={money} currency={currency} locale={locale} formatDate={formatDate} today={today} linkedCount={linked.get(d.id) ?? 0} accounts={accounts ?? []} repayments={loanRepayments} />
             ))}
           </div>
         ) : (
@@ -179,7 +182,7 @@ export default async function CarnetPage() {
             <summary>{fmt(c.finishedSection, { count: finishedDebts.length })}</summary>
             <div className="item-list" style={{ marginTop: 12 }}>
               {finishedDebts.map((d) => (
-                <DebtItem key={d.id} d={d} t={t} money={money} currency={currency} locale={locale} formatDate={formatDate} today={today} accountSelect={accountSelect} linkedCount={linked.get(d.id) ?? 0} />
+                <DebtItem key={d.id} d={d} t={t} money={money} currency={currency} locale={locale} formatDate={formatDate} today={today} linkedCount={linked.get(d.id) ?? 0} accounts={accounts ?? []} repayments={loanRepayments} />
               ))}
             </div>
           </details>
@@ -214,6 +217,27 @@ export default async function CarnetPage() {
                 <input name="note" maxLength={200} dir="auto" />
               </label>
             </div>
+            {/* Prêt remboursé par mensualités (lot I) : facultatif. */}
+            <div className="row-2">
+              <label>
+                {c.installment}
+                <AmountInput name="monthly_installment" placeholder="0,00" />
+                <FieldError name="monthly_installment" />
+              </label>
+              <label>
+                {c.dueDay}
+                <input name="due_day" inputMode="numeric" pattern="[0-9]*" maxLength={2} placeholder="5" />
+                <FieldError name="due_day" />
+              </label>
+            </div>
+            <label>
+              {c.loanAccount}
+              <select name="loan_account_id" defaultValue="">
+                <option value="">{c.noLoanAccount}</option>
+                {accounts?.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>)}
+              </select>
+              <FieldError name="loan_account_id" />
+            </label>
             <button type="submit"><IconPlus /> {c.createDebt}</button>
           </ActionForm>
         </details>
