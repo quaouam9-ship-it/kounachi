@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
+import { ConfirmButton } from "@/components/confirm-button";
 import { useI18n } from "@/components/i18n-provider";
 import { IconArrowDown, IconArrowUp } from "@/components/icons";
 import { fmt } from "@/lib/i18n/dict";
@@ -145,10 +146,10 @@ export function QuickAddForm({
           {current ? t.quickAdd.validatePending : t.common.save}
         </button>
         {current && (
-          <button
-            type="button"
+          <ConfirmButton
             className="link-btn"
-            onClick={() => {
+            message={t.confirm.pending}
+            onConfirm={() => {
               removePending(current.id);
               const rest = readPending();
               setQueue(rest);
@@ -156,7 +157,7 @@ export function QuickAddForm({
             }}
           >
             {t.quickAdd.skipPending}
-          </button>
+          </ConfirmButton>
         )}
       </form>
     </section>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ConfirmButton } from "@/components/confirm-button";
 import { IconChat, IconLock, IconPlus, IconSparkles, IconTrash } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 import { fmt } from "@/lib/i18n/dict";
@@ -77,14 +78,13 @@ export default async function AssistantPage({
           {current && (
             <form action={deleteConversation}>
               <input type="hidden" name="id" value={current} />
-              <button
-                type="submit"
+              <ConfirmButton
                 className="icon-btn"
-                aria-label={t.assistant.deleteConversation}
-                title={t.assistant.deleteConversation}
+                label={t.assistant.deleteConversation}
+                message={t.confirm.conversation}
               >
                 <IconTrash />
-              </button>
+              </ConfirmButton>
             </form>
           )}
         </header>

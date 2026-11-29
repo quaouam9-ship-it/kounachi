@@ -1,4 +1,5 @@
 import { ActionForm } from "@/components/action-form";
+import { ConfirmButton } from "@/components/confirm-button";
 import { IconArrowDown, IconArrowUp, IconCircleUsers, IconNotebook, IconPlus, IconTrash } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 import { DEFAULT_CURRENCY, formatMoney, localDate } from "@/lib/format";
@@ -87,7 +88,9 @@ export default async function CarnetPage() {
                     </div>
                     <form action={deleteDaret}>
                       <input type="hidden" name="id" value={d.id} />
-                      <button type="submit" className="icon-btn" aria-label={c.deleteItem} title={c.deleteItem}><IconTrash /></button>
+                      <ConfirmButton className="icon-btn" label={c.deleteItem} message={fmt(t.confirm.daret, { name: d.name })}>
+                        <IconTrash />
+                      </ConfirmButton>
                     </form>
                   </div>
                   <div className="daret-track" aria-hidden="true">
@@ -200,7 +203,9 @@ export default async function CarnetPage() {
                     </div>
                     <form action={deleteDebt}>
                       <input type="hidden" name="id" value={d.id} />
-                      <button type="submit" className="icon-btn" aria-label={c.deleteItem} title={c.deleteItem}><IconTrash /></button>
+                      <ConfirmButton className="icon-btn" label={c.deleteItem} message={fmt(t.confirm.debt, { name: d.person })}>
+                        <IconTrash />
+                      </ConfirmButton>
                     </form>
                   </div>
                   <div className="progress" aria-hidden="true">

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
+import { ConfirmButton } from "@/components/confirm-button";
 import {
   IconArrowDown,
   IconArrowUp,
@@ -350,9 +351,16 @@ export default async function DashboardPage() {
                         </span>
                         <ActionForm action={deleteTransaction} className="">
                           <input type="hidden" name="id" value={tx.id} />
-                          <button type="submit" className="tx-del" aria-label={t.common.delete} title={t.common.delete}>
+                          <ConfirmButton
+                            className="tx-del"
+                            label={t.common.delete}
+                            message={fmt(t.confirm.transaction, {
+                              name: title,
+                              amount: formatMoney(tx.amount, account?.currency ?? defaultCurrency, locale),
+                            })}
+                          >
                             <IconX />
-                          </button>
+                          </ConfirmButton>
                         </ActionForm>
                       </li>
                     );

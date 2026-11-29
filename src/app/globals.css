@@ -653,3 +653,19 @@ html[dir="rtl"] .account-info strong, html[dir="rtl"] .tx-main strong { text-ali
 .debt-total strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 .debt-total.owe { background: var(--expense-soft); color: var(--expense); }
 .debt-total.owed { background: var(--income-soft); color: var(--income); }
+/* ------------------------------------------------------------------ */
+/* Fenêtre de confirmation avant suppression                           */
+/* ------------------------------------------------------------------ */
+.confirm-dialog {
+  border: 0; padding: 0; border-radius: 22px; width: min(400px, calc(100vw - 32px));
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg);
+}
+.confirm-dialog::backdrop { background: rgba(12, 13, 31, .45); backdrop-filter: blur(3px); }
+.confirm-dialog[open] { animation: confirm-in .16s ease-out; }
+@keyframes confirm-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
+.confirm-body { padding: 24px; display: grid; gap: 8px; justify-items: center; text-align: center; }
+.confirm-body .chip-icon { width: 48px; height: 48px; border-radius: 16px; }
+.confirm-body .chip-icon svg { width: 22px; height: 22px; }
+.confirm-body h2 { margin: 6px 0 0; font-size: 19px; }
+.confirm-body p { margin: 0; }
+.confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 12px; }

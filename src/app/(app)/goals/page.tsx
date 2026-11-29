@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
+import { ConfirmButton } from "@/components/confirm-button";
 import { IconBook, IconMoon, IconPlus, IconSheep, IconSun, IconTarget, IconTrash } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 import { DEFAULT_CURRENCY, formatMoney, localDate } from "@/lib/format";
@@ -82,9 +83,13 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
                   <h2><span className={`chip-icon ${tone}`}><Icon /></span><span dir="auto">{g.name}</span></h2>
                   <form action={deleteGoal}>
                     <input type="hidden" name="id" value={g.id} />
-                    <button type="submit" className="icon-btn" aria-label={t.goals.deleteGoal} title={t.goals.deleteGoal}>
+                    <ConfirmButton
+                      className="icon-btn"
+                      label={t.goals.deleteGoal}
+                      message={fmt(t.confirm.goal, { name: g.name })}
+                    >
                       <IconTrash />
-                    </button>
+                    </ConfirmButton>
                   </form>
                 </div>
                 <p className="goal-amounts">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { ConfirmButton } from "@/components/confirm-button";
 import { useI18n } from "@/components/i18n-provider";
 import { fmt } from "@/lib/i18n/dict";
 import { deleteMyAccount, type DeleteState } from "./actions";
@@ -20,9 +21,13 @@ export function DeleteAccountForm() {
         <input name="confirm" required autoComplete="off" />
       </label>
       {state.error && <p className="error" role="alert">{state.error}</p>}
-      <button type="submit" className="danger" disabled={pending}>
-        {t.settings.deleteButton}
-      </button>
+      {pending ? (
+        <button type="button" className="danger" disabled>{t.settings.deleteButton}</button>
+      ) : (
+        <ConfirmButton className="danger" message={t.confirm.account}>
+          {t.settings.deleteButton}
+        </ConfirmButton>
+      )}
     </form>
   );
 }
