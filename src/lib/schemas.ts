@@ -150,3 +150,23 @@ export const daretEditSchema = (e: Dict["errors"], c: { daretInvalid: string; tu
       message: c.turnTooHigh,
       path: ["my_turn"],
     });
+
+// ---------------------------------------------------------------------------
+// Messages bancaires (lot G)
+// ---------------------------------------------------------------------------
+export const bankSettingsSchema = (e: Dict["errors"]) =>
+  z
+    .object({
+      enabled: z.preprocess((v) => v === "on" || v === "true" || v === true, z.boolean()),
+      mode: z.enum(["manual", "auto"], e.saveFailed).default("manual"),
+      default_bank_account_id: optionalUuid(e.accountNotFound),
+      cash_account_id: optionalUuid(e.accountNotFound),
+    })
+    .refine((s) => !s.enabled || !!s.default_bank_account_id, {
+      message: e.bankAccountMissing,
+      path: ["default_bank_account_id"],
+    })
+    .refine((s) => !s.cash_account_id || s.cash_account_id !== s.default_bank_account_id, {
+      message: e.transferSameAccount,
+      path: ["cash_account_id"],
+    });

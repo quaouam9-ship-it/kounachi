@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { localDate } from "@/lib/format";
 import { categoryName } from "@/lib/i18n/dict";
 import { getDict } from "@/lib/i18n/server";
+import { PasteSms } from "./paste-sms";
 import { QuickAddForm, type Editing } from "./quick-add-form";
 
 export default async function AddPage({
@@ -25,7 +26,7 @@ export default async function AddPage({
       ? await supabase
           .from("transactions")
           .select(
-            `id, kind, amount, occurred_on, description, category_id, account_id, debts(person),
+            `id, kind, amount, occurred_on, description, category_id, account_id, transfer_id, debts(person),
              contribution:daret_rounds!transactions_daret_contribution_fk(round_no, darets(name)),
              pot:daret_rounds!transactions_daret_pot_fk(round_no, darets(name))`,
           )
@@ -53,6 +54,8 @@ export default async function AddPage({
       debtPerson: (tx.debts as unknown as { person: string } | null)?.person ?? null,
       // Cotisation ou cagnotte de daret reliée (lot F) : le tour suit automatiquement.
       daretLink: daretLinkOf(tx),
+      // Jambe d'un virement interne (lot G) : la jumelle suit automatiquement.
+      transfer: !!tx.transfer_id,
     };
   }
 
@@ -101,6 +104,7 @@ export default async function AddPage({
 
   return (
     <QuickAddForm
+      paste={<PasteSms />}
       accounts={usableAccounts}
       categories={sorted}
       defaultAccountId={recent?.[0]?.account_id ?? usableAccounts[0].id}

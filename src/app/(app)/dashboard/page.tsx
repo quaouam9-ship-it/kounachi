@@ -12,6 +12,7 @@ import { categoryName, fmt, intlLocale } from "@/lib/i18n/dict";
 import { daretStatus, daysBetween, daysLeftInMonth, debtRemaining, monthlyNeeded } from "@/lib/planning";
 import { getDict, getLang } from "@/lib/i18n/server";
 import { deleteTransaction } from "./actions";
+import { BankInbox, type PendingBankNotification } from "./bank-inbox";
 
 
 // Couleurs douces pour distinguer les catégories d'un coup d'œil.
@@ -62,7 +63,7 @@ export default async function DashboardPage() {
     supabase
       .from("transactions")
       .select(
-        `id, account_id, kind, amount, occurred_on, description, categories(name, key),
+        `id, account_id, kind, amount, occurred_on, description, source, transfer_id, categories(name, key),
          contribution:daret_rounds!transactions_daret_contribution_fk(round_no, darets(name)),
          pot:daret_rounds!transactions_daret_pot_fk(round_no, darets(name))`,
       )
@@ -83,7 +84,6 @@ export default async function DashboardPage() {
   const allAccounts = accounts ?? [];
   const activeAccounts = allAccounts.filter((a) => !a.archived);
   const archivedAccounts = allAccounts.filter((a) => a.archived);
-  const accountById = new Map(activeAccounts.map((a) => [a.id, a]));
   const anyAccountById = new Map(allAccounts.map((a) => [a.id, a]));
   const balances = accountBalances(allAccounts, allTx ?? []);
 
@@ -101,14 +101,28 @@ export default async function DashboardPage() {
   const today = localDate();
   const yesterday = localDate(-1);
   const month = today.slice(0, 7);
-  let monthIncome = 0;
-  let monthExpense = 0;
-  for (const tx of allTx ?? []) {
-    const account = accountById.get(tx.account_id);
-    if (!account || account.currency !== mainCurrency || !tx.occurred_on.startsWith(month)) continue;
-    if (tx.kind === "income") monthIncome += Number(tx.amount);
-    else monthExpense += Number(tx.amount);
-  }
+  // Totaux du mois lus dans la vue monthly_flows : les virements internes
+  // (retrait GAB → Espèces…) en sont exclus par la base (lot G).
+  const { data: flows } = await supabase
+    .from("monthly_flows")
+    .select("currency, income, expense")
+    .eq("user_id", user.id)
+    .eq("month", `${month}-01`);
+  const flow = (flows ?? []).find((f) => f.currency === mainCurrency);
+  const monthIncome = Number(flow?.income ?? 0);
+  const monthExpense = Number(flow?.expense ?? 0);
+
+  // Messages bancaires en attente (carte « À confirmer »).
+  const [{ data: pendingBank }, { data: bankSettings }] = await Promise.all([
+    supabase
+      .from("bank_notifications")
+      .select("id, bank_label, operation_kind, amount, currency, occurred_at, merchant_or_ref, account_id, target_account_id")
+      .eq("user_id", user.id)
+      .eq("status", "pending")
+      .order("created_at", { ascending: false })
+      .limit(8),
+    supabase.from("bank_sync_settings").select("enabled, cash_account_id").eq("user_id", user.id).maybeSingle(),
+  ]);
   const savingsRate = monthIncome > 0 ? Math.round(((monthIncome - monthExpense) / monthIncome) * 100) : null;
   const monthName = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(
     new Date(`${month}-15T00:00:00Z`),
@@ -245,6 +259,14 @@ export default async function DashboardPage() {
         </section>
 
         <div className="stack-col">
+          {bankSettings?.enabled && (pendingBank?.length ?? 0) > 0 && (
+            <BankInbox
+              items={pendingBank as PendingBankNotification[]}
+              t={t}
+              locale={locale}
+              hasCash={!!bankSettings.cash_account_id}
+            />
+          )}
           <section className="card left-card">
             <p className="field-label">{t.plan.leftToSpend}</p>
             {monthIncome > 0 ? (
@@ -319,6 +341,12 @@ export default async function DashboardPage() {
                           <strong dir="auto">{title}</strong>
                           <span>{[cat, accountLabel].filter(Boolean).join(" · ")}</span>
                           {daretLabel && <span className="badge tx-link" dir="auto">{daretLabel}</span>}
+                          {(tx.transfer_id || tx.source === "bank_sms") && (
+                            <span className="tx-pills">
+                              {tx.transfer_id && <span className="badge tx-link">{t.bank.pillTransfer}</span>}
+                              {tx.source === "bank_sms" && <span className="badge ai tx-link">{t.bank.pillSms}</span>}
+                            </span>
+                          )}
                         </Link>
                         <span className={`tx-amount ${tx.kind}`}>
                           <Money value={tx.amount} currency={account?.currency ?? defaultCurrency} locale={locale} sign={tx.kind === "income" ? "+" : "−"} />
@@ -328,7 +356,12 @@ export default async function DashboardPage() {
                           <ConfirmButton
                             className="tx-del"
                             label={t.common.delete}
-                            message={daretLink
+                            message={tx.transfer_id
+                              ? fmt(t.confirm.transactionTransfer, {
+                                  name: title,
+                                  amount: formatMoney(tx.amount, account?.currency ?? defaultCurrency, locale),
+                                })
+                              : daretLink
                               ? fmt(t.confirm.transactionDaret, {
                                   name: title,
                                   amount: formatMoney(tx.amount, account?.currency ?? defaultCurrency, locale),

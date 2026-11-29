@@ -28,6 +28,7 @@ export type Editing = {
   account_id: string;
   debtPerson?: string | null;
   daretLink?: { role: "contribution" | "pot"; name: string; round: number } | null;
+  transfer?: boolean;
 };
 
 export function QuickAddForm({
@@ -37,6 +38,7 @@ export function QuickAddForm({
   today,
   processOffline,
   editing,
+  paste,
 }: {
   accounts: { id: string; name: string; currency: string }[];
   categories: Category[];
@@ -44,6 +46,8 @@ export function QuickAddForm({
   today: string;
   processOffline: boolean;
   editing?: Editing;
+  /** « Coller un SMS bancaire » (lot G), proposé hors modification. */
+  paste?: React.ReactNode;
 }) {
   const { t } = useI18n();
   const router = useRouter();
@@ -138,6 +142,9 @@ export function QuickAddForm({
   return (
     <section className="card quick-add">
       <h1 className="quick-title">{editing ? t.quickAdd.editTitle : t.quickAdd.title}</h1>
+      {editing?.transfer && (
+        <p className="notice soft" role="note" style={{ marginBottom: 14 }} dir="auto">{t.quickAdd.transferLinked}</p>
+      )}
       {editing?.daretLink && (
         <p className="notice soft" role="note" style={{ marginBottom: 14 }} dir="auto">
           {fmt(editing.daretLink.role === "pot" ? t.quickAdd.daretPotLinked : t.quickAdd.daretContributionLinked, editing.daretLink)}
@@ -197,6 +204,8 @@ export function QuickAddForm({
           <p className="muted small" style={{ margin: 0 }}>{t.receipt.privacy}</p>
         </div>
       )}
+
+      {!current && !editing && paste}
 
       <form
         ref={formRef}
@@ -318,7 +327,7 @@ export function QuickAddForm({
           <input type="hidden" name="id" value={editing.id} />
           <ConfirmButton
             className="link-btn danger-link"
-            message={fmt(editing.daretLink ? t.confirm.transactionDaret : t.confirm.transaction, {
+            message={fmt(editing.transfer ? t.confirm.transactionTransfer : editing.daretLink ? t.confirm.transactionDaret : t.confirm.transaction, {
               name: editing.description || (editing.kind === "income" ? t.dashboard.income : t.dashboard.expense),
               amount: `${editing.amount} ${accounts.find((a) => a.id === editing.account_id)?.currency ?? ""}`.trim(),
               daret: editing.daretLink?.name ?? "",

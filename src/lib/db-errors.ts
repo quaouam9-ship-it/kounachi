@@ -54,6 +54,10 @@ export function transactionErrorMessage(error: DbError, e: Dict["errors"]) {
   if (debt) return debt;
   const daret = daretRule(msg, e);
   if (daret) return daret.error;
+  // Transferts internes (lot G) : sens et compte d'une jambe figés, lien figé.
+  if (msg.includes("transfer_leg_locked")) return e.transferLegLocked;
+  if (msg.includes("transfer_link_locked") || msg.includes("transfer_not_linkable")) return e.transferLinkLocked;
+  if (msg.includes("transfer_currency_mismatch")) return e.transferCurrencyMismatch;
   if (error?.code === "23503") return e.accountOrCategoryNotFound;
   return e.transactionFailed;
 }

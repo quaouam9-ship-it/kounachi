@@ -1,7 +1,10 @@
+import { headers } from "next/headers";
 import Link from "next/link";
 import { setLanguage } from "@/app/lang-actions";
-import { ActionForm } from "@/components/action-form";
-import { IconDownload, IconList, IconLock, IconShield, IconSliders, IconTrash, IconWallet } from "@/components/icons";
+import { ActionForm, FieldError } from "@/components/action-form";
+import { IconBell, IconDownload, IconList, IconLock, IconShield, IconSliders, IconTrash, IconWallet } from "@/components/icons";
+import { updateBankSettings } from "../bank-actions";
+import { BankToken } from "./bank-token";
 import { requireUser } from "@/lib/auth";
 import { CURRENCIES, DEFAULT_CURRENCY } from "@/lib/format";
 import { getDict, getLang } from "@/lib/i18n/server";
@@ -28,6 +31,21 @@ export default async function SettingsPage({
     getLang(),
     getDict(),
   ]);
+  // Messages bancaires (lot G) : préférences et comptes proposés.
+  const [{ data: bank }, { data: accounts }, h] = await Promise.all([
+    supabase
+      .from("bank_sync_settings")
+      .select("enabled, auto_apply, default_bank_account_id, cash_account_id, token_created_at")
+      .eq("user_id", user.id)
+      .maybeSingle(),
+    supabase.from("accounts").select("id, name, type, currency").eq("user_id", user.id).eq("archived", false).order("created_at"),
+    headers(),
+  ]);
+  const origin = `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host") ?? "localhost:3000"}`;
+  const tokenSince = bank?.token_created_at
+    ? new Intl.DateTimeFormat(lang === "ar" ? "ar-MA" : "fr-MA", { dateStyle: "long", timeZone: "Africa/Casablanca" }).format(new Date(bank.token_created_at))
+    : null;
+  const b = t.bank;
   const verifiedFactorCount = factors?.totp.length ?? 0;
 
   return (
@@ -104,6 +122,57 @@ export default async function SettingsPage({
             <Link href="/account/password" className="btn secondary"><IconLock /> {t.settings.changePassword}</Link>
           </p>
           <MfaSection enabled={verifiedFactorCount > 0} />
+        </section>
+
+        <section className="card bank-card">
+          <h2>
+            <span className="chip-icon ai"><IconBell /></span>{b.title}
+            <span className={bank?.enabled ? "badge ok" : "badge"} style={{ marginInlineStart: "auto" }}>
+              {bank?.enabled ? (bank.auto_apply ? b.modeAuto : b.modeManual) : b.statusOff}
+            </span>
+          </h2>
+          <p className="muted" style={{ marginTop: 0 }}>{b.intro}</p>
+          <ActionForm action={updateBankSettings}>
+            <label className="check-row">
+              <input type="checkbox" name="enabled" defaultChecked={bank?.enabled ?? false} />
+              {b.enable}
+            </label>
+            <div className="row-2">
+              <label>
+                {b.bankAccount}
+                <select name="default_bank_account_id" defaultValue={bank?.default_bank_account_id ?? ""}>
+                  <option value="">{b.chooseAccount}</option>
+                  {accounts?.filter((a) => a.type !== "cash").map((a) => (
+                    <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>
+                  ))}
+                </select>
+                <FieldError name="default_bank_account_id" />
+              </label>
+              <label>
+                {b.cashAccount}
+                <select name="cash_account_id" defaultValue={bank?.cash_account_id ?? ""}>
+                  <option value="">{b.chooseAccount}</option>
+                  {accounts?.map((a) => (
+                    <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>
+                  ))}
+                </select>
+                <FieldError name="cash_account_id" />
+              </label>
+            </div>
+            <fieldset className="stack bank-mode">
+              <legend className="field-label">{b.mode}</legend>
+              <label className="check-row">
+                <input type="radio" name="mode" value="manual" defaultChecked={!bank?.auto_apply} />
+                <span><strong>{b.modeManual}</strong><br /><span className="muted small">{b.modeManualHint}</span></span>
+              </label>
+              <label className="check-row">
+                <input type="radio" name="mode" value="auto" defaultChecked={bank?.auto_apply ?? false} />
+                <span><strong>{b.modeAuto}</strong><br /><span className="muted small">{b.modeAutoHint}</span></span>
+              </label>
+            </fieldset>
+            <button type="submit" className="secondary">{t.common.save}</button>
+          </ActionForm>
+          <BankToken since={tokenSince} endpoint={`${origin}/api/bank-notifications/ingest`} />
         </section>
 
         <section className="card">

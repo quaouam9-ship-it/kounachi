@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/auth/confirm", "/manifest.webmanifest", "/offline"];
+// /api/bank-notifications/ingest : authentifiée par le jeton personnel (Bearer), pas par la session.
+const PUBLIC_PATHS = ["/login", "/auth/confirm", "/manifest.webmanifest", "/offline", "/api/bank-notifications/ingest"];
 
 const cookieOptions = {
   httpOnly: true,

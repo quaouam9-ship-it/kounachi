@@ -12,6 +12,14 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_CATEGORY_NAMES } from "../src/lib/categories";
+import {
+  applyBankNotification,
+  handleIngest,
+  issueBankToken,
+  revokeBankToken,
+  saveBankSettings,
+  submitPastedSms,
+} from "../src/lib/bank-sms";
 import { recordDaretPayment, removeDaret, setRoundClosed, updateDaret } from "../src/lib/daret";
 import { localDate } from "../src/lib/format";
 import { DICTS } from "../src/lib/i18n/dict";
@@ -81,6 +89,7 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
 
   const privateTables = [
     "accounts", "categories", "transactions", "budgets", "goals", "darets", "daret_rounds", "debts",
+    "bank_notifications", "bank_sync_settings", "monthly_flows",
     "ai_conversations", "ai_messages", "profiles", "user_settings",
   ];
 
@@ -451,6 +460,107 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
     expect(link.error?.code).toBe("23503");
     const tamper = await mom.client.from("daret_rounds").update({ contribution_paid: 0 }).eq("id", r1!.id).select();
     expect(tamper.data).toEqual([]);
+  });
+
+  // -------------------------------------------------------------------------
+  // Lot G : messages bancaires et transferts liés, via les mêmes fonctions que
+  // les Server Actions et la route d'ingestion (client « anon » + jeton).
+  // -------------------------------------------------------------------------
+  it("messages bancaires : jeton, réception, validation, retrait GAB en transfert lié", async () => {
+    const fr = DICTS.fr;
+    const { data: cash } = await me.client
+      .from("accounts").insert({ user_id: me.id, name: "Espèces G", type: "cash", currency: "EUR" }).select("id").single();
+    const { data: bank } = await me.client
+      .from("accounts").insert({ user_id: me.id, name: "Banque G", type: "checking", currency: "EUR" }).select("id").single();
+
+    // Désactivé par défaut : la route répond 403 même avec un jeton valide.
+    const issued = await issueBankToken(me.client, me.id, fr);
+    expect(issued.token).toMatch(/^kn_/);
+    const anon = createClient(url!, anonKey!, opts);
+    const post = (text: string, token = issued.token!) =>
+      handleIngest(new Request("http://x/api", { method: "POST", body: text, headers: { authorization: `Bearer ${token}` } }), anon);
+    expect((await post("CIH: paiement de 42 EUR chez TAXI")).status).toBe(403);
+
+    expect(await saveBankSettings(me.client, me.id, {
+      enabled: "on", mode: "manual", default_bank_account_id: bank!.id, cash_account_id: cash!.id,
+    }, fr)).toEqual({ notice: fr.bank.savedOn });
+
+    // Réception : en attente, renvoi identique ignoré, OTP jamais enregistré.
+    expect(await post("CIH: paiement de 42 EUR chez TAXI")).toEqual({ status: 200, body: { status: "pending" } });
+    expect(await post("CIH: paiement de 42 EUR chez TAXI")).toEqual({ status: 200, body: { status: "duplicate" } });
+    expect((await post("CIH: votre code OTP est 123456 pour 42 EUR")).status).toBe(202);
+    expect((await post("CIH: paiement de 42 EUR chez TAXI", "kn_" + "z".repeat(43))).status).toBe(401);
+    const { data: pending } = await me.client
+      .from("bank_notifications").select("id, amount, merchant_or_ref, status").eq("status", "pending");
+    expect(pending).toHaveLength(1);
+    expect(pending![0]).toMatchObject({ amount: 42, merchant_or_ref: "TAXI" });
+
+    // Validation depuis l'accueil : opération « bank_sms » créée.
+    expect(await applyBankNotification(me.client, pending![0].id, fr)).toEqual({ notice: fr.bank.applied });
+    const { data: smsTx } = await me.client.from("transactions").select("kind, amount, source").eq("account_id", bank!.id);
+    expect(smsTx).toEqual([{ kind: "expense", amount: 42, source: "bank_sms" }]);
+
+    // Totaux du mois avant le retrait (comparés après).
+    const flowsOf = async () =>
+      (await me.client.from("monthly_flows").select("month, currency, income, expense").order("month")).data;
+    const flowsBefore = await flowsOf();
+
+    // Retrait GAB en mode automatique : transfert lié banque → espèces.
+    await saveBankSettings(me.client, me.id, { enabled: "on", mode: "auto", default_bank_account_id: bank!.id, cash_account_id: cash!.id }, fr);
+    expect(await post("Attijariwafa: Retrait GAB de 300 EUR le 21/11/2026 18:00")).toEqual({ status: 200, body: { status: "applied" } });
+    const { data: legs } = await me.client
+      .from("transactions").select("id, account_id, kind, amount, transfer_id").not("transfer_id", "is", null)
+      .in("account_id", [bank!.id, cash!.id]).order("kind");
+    expect(legs!.map((l) => [l.account_id, l.kind, l.amount])).toEqual([[bank!.id, "expense", 300], [cash!.id, "income", 300]]);
+    expect(legs![0].transfer_id).toBe(legs![1].transfer_id);
+
+    // Totaux du mois : inchangés par le transfert (ni dépense ni revenu en plus).
+    expect(await flowsOf()).toEqual(flowsBefore);
+
+    // Lot B : modifier la jambe sortante répercute sur l'entrée ; le sens est figé.
+    await me.client.from("transactions").update({ amount: 320, description: "GAB Maârif" }).eq("id", legs![0].id);
+    const { data: sister } = await me.client.from("transactions").select("amount, description").eq("id", legs![1].id).single();
+    expect(sister).toEqual({ amount: 320, description: "GAB Maârif" });
+    const locked = await me.client.from("transactions").update({ kind: "income" }).eq("id", legs![0].id);
+    expect(locked.error?.message).toContain("transfer_leg_locked");
+
+    // Collage manuel d'un SMS : OTP refusé, doublon reconnu à ± 48 h.
+    expect((await submitPastedSms(me.client, me.id, "رمز التحقق 556677", fr)).error).toBe(fr.errors.smsOtp);
+    // Retrait déjà saisi à la main (sans SMS) la veille : le SMS collé ne le recrée pas.
+    const manual = await me.client.rpc("create_linked_transfer", {
+      p_from_account: bank!.id, p_to_account: cash!.id, p_amount: 150, p_occurred_on: "2026-11-23", p_description: "Retrait",
+    });
+    expect(manual.error).toBeNull();
+    expect(await submitPastedSms(me.client, me.id, "CIH: Retrait GAB de 150 EUR le 24/11/2026 09:00", fr))
+      .toEqual({ notice: fr.bank.duplicateIgnored });
+    // Un second retrait réel du même montant (déjà rapproché d'un autre SMS) est bien enregistré.
+    expect(await submitPastedSms(me.client, me.id, "CIH: Retrait GAB de 320 EUR le 22/11/2026 09:00", fr))
+      .toEqual({ notice: fr.bank.applied });
+
+    // Supprimer une jambe supprime le transfert entier.
+    await me.client.from("transactions").delete().eq("id", legs![1].id);
+    const { count } = await me.client
+      .from("transactions").select("*", { count: "exact", head: true }).eq("transfer_id", legs![0].transfer_id!);
+    expect(count).toBe(0);
+
+    // Jeton révoqué : plus rien n'arrive.
+    await revokeBankToken(me.client, me.id, fr);
+    expect((await post("CIH: paiement de 5 EUR chez KIOSQUE")).status).toBe(401);
+  });
+
+  it("messages bancaires : maman ne voit ni ne valide mes notifications, ni n'utilise mes comptes", async () => {
+    const { data: mine } = await me.client.from("bank_notifications").select("id").limit(1).single();
+    const { data: seen } = await mom.client.from("bank_notifications").select("id");
+    expect(seen).toEqual([]);
+    const { data: settings } = await mom.client.from("bank_sync_settings").select("user_id");
+    expect(settings).toEqual([]);
+    const applied = await mom.client.rpc("apply_bank_notification", { p_notification_id: mine!.id });
+    expect(applied.error?.message).toMatch(/bank_sync_disabled|bank_notification_not_found/);
+    const { data: accs } = await me.client.from("accounts").select("id").in("name", ["Banque G", "Espèces G"]);
+    const transfer = await mom.client.rpc("create_linked_transfer", {
+      p_from_account: accs![0].id, p_to_account: accs![1].id, p_amount: 10,
+    });
+    expect(transfer.error?.message).toContain("transfer_account_not_found");
   });
 
   it("supprimer le compte de maman n'affecte pas mes données", async () => {

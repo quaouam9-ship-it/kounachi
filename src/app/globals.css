@@ -886,3 +886,27 @@ a.tx-main:hover strong { color: var(--primary); }
 .amount-field { font-variant-numeric: tabular-nums; }
 html[dir="rtl"] .amount-field { text-align: right; }
 .tx-main .badge.tx-link { display: inline-block; color: var(--k-ink); margin-top: 3px; padding: 1px 8px; font-size: 11px; font-weight: 600; max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
+
+/* ------------------------------------------------------------------ */
+/* Messages bancaires (lot G)                                          */
+/* ------------------------------------------------------------------ */
+.bank-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.bank-item { display: grid; gap: 8px; padding: 12px; border-radius: 16px; background: var(--surface-2); border: 1px solid var(--border); }
+.bank-item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.bank-item-info { display: grid; gap: 2px; min-width: 0; }
+.bank-item-info strong { overflow-wrap: anywhere; }
+.bank-item-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.bank-item-actions .inline-actions > fieldset { display: contents; }
+.bank-mode { gap: 8px; }
+.bank-mode .check-row { align-items: flex-start; }
+.bank-mode input[type="radio"] { width: 20px; height: 20px; margin-top: 3px; accent-color: var(--primary); flex: none; }
+.bank-token .field-label { display: flex; align-items: center; gap: 6px; }
+.bank-token .field-label svg { width: 15px; height: 15px; }
+.token-box { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.token-box code.secret { overflow-wrap: anywhere; }
+.token-box > p { grid-column: 1 / -1; }
+@media (max-width: 420px) { .token-box { grid-template-columns: minmax(0, 1fr); } }
+.bank-guide { margin: 8px 0 0; padding-inline-start: 18px; display: grid; gap: 8px; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.tx-pills { display: flex; flex-wrap: wrap; gap: 4px; }
+.paste-sms { margin: 0 0 16px; padding-top: 0; border-top: 0; }
+.paste-sms textarea { min-height: 96px; }

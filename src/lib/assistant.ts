@@ -42,7 +42,7 @@ export async function buildFinancialContext(supabase: SupabaseClient, userId: st
     supabase.from("accounts").select("id, name, type, currency, opening_balance").eq("user_id", userId),
     supabase
       .from("transactions")
-      .select("account_id, kind, amount, occurred_on, description, categories(name)")
+      .select("account_id, kind, amount, occurred_on, description, transfer_id, source, categories(name)")
       .eq("user_id", userId)
       .gte("occurred_on", localDate(-90))
       .order("occurred_on", { ascending: false })
@@ -64,6 +64,8 @@ export async function buildFinancialContext(supabase: SupabaseClient, userId: st
 
   const byCategory: Record<string, { income: number; expense: number }> = {};
   for (const t of tx.data ?? []) {
+    // Virements internes (retrait GAB → espèces…) : ni dépense ni revenu.
+    if (t.transfer_id) continue;
     const name = (t.categories as unknown as { name: string } | null)?.name ?? "Sans catégorie";
     byCategory[name] ??= { income: 0, expense: 0 };
     byCategory[name][t.kind as "income" | "expense"] += Number(t.amount);
@@ -72,13 +74,16 @@ export async function buildFinancialContext(supabase: SupabaseClient, userId: st
   return JSON.stringify(
     {
       devise_par_defaut: settings.data?.currency ?? DEFAULT_CURRENCY,
-      note: "Chaque compte a sa propre devise ; les montants d'une transaction sont dans la devise de son compte. Ne jamais additionner des devises différentes. Types de comptes : daret = tontine, mobile_wallet = portefeuille mobile.",
+      note: "Chaque compte a sa propre devise ; les montants d'une transaction sont dans la devise de son compte. Ne jamais additionner des devises différentes. Types de comptes : daret = tontine, mobile_wallet = portefeuille mobile. Une opération avec virement_interne = true est un transfert entre deux comptes de l'utilisateur (ex. retrait GAB vers Espèces) : ce n'est ni une dépense ni un revenu.",
       date_du_jour: today,
       fuseau_horaire: APP_TIMEZONE,
       langue_interface: lang === "ar" ? "arabe" : "français",
       comptes: accounts.data ?? [],
       totaux_90_jours_par_categorie: byCategory,
-      transactions_recentes: (tx.data ?? []).slice(0, 60),
+      transactions_recentes: (tx.data ?? []).slice(0, 60).map(({ transfer_id, ...rest }) => ({
+        ...rest,
+        virement_interne: transfer_id != null,
+      })),
       budgets_du_mois: budgets.data ?? [],
       objectifs: goals.data ?? [],
       darets: darets.data ?? [],
