@@ -8,3 +8,4 @@ next-env.d.ts
 supabase/.temp/
 supabase/.branches/
 .claude/settings.local.json
+.next-build/

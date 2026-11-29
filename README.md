@@ -76,6 +76,12 @@ Fichiers clés :
 
 L'application est responsive et installable sur téléphone (« Ajouter à l'écran d'accueil »).
 
+## Déploiement
+
+Vercel + Supabase hébergé : suivre [docs/deploiement.md](docs/deploiement.md)
+(migrations, audit SQL en lecture seule `supabase/audit/prod_audit.sql`, URLs
+d'authentification, variables d'environnement, `npm run smoke` après mise en ligne).
+
 ## Tests d'isolation
 
 ```
