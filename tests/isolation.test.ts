@@ -1,0 +1,145 @@
+/**
+ * Tests d'isolation de bout en bout via l'API Supabase (PostgREST + JWT réels),
+ * exactement comme l'application y accède.
+ *
+ * Prérequis : une instance Supabase de TEST (ex. `npx supabase start`) et un
+ * fichier .env.test.local avec NEXT_PUBLIC_SUPABASE_URL,
+ * NEXT_PUBLIC_SUPABASE_ANON_KEY et SUPABASE_SERVICE_ROLE_KEY.
+ * Ne jamais lancer contre la base de production : le test crée et supprime
+ * des utilisateurs.
+ */
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { randomBytes, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const configured = Boolean(url && anonKey && serviceKey);
+
+type TestUser = { id: string; client: SupabaseClient };
+
+describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
+  const opts = { auth: { persistSession: false, autoRefreshToken: false } };
+  const admin = configured ? createClient(url!, serviceKey!, opts) : (null as never);
+  let me: TestUser;
+  let mom: TestUser;
+  let myAccountId: string;
+  let myConversationId: string;
+
+  async function makeUser(label: string): Promise<TestUser> {
+    const email = `isolation-${label}-${randomUUID()}@test.local`;
+    const password = randomBytes(24).toString("base64url");
+    const { data, error } = await admin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { display_name: label },
+    });
+    if (error) throw error;
+    const client = createClient(url!, anonKey!, opts);
+    const { error: signInError } = await client.auth.signInWithPassword({ email, password });
+    if (signInError) throw signInError;
+    return { id: data.user.id, client };
+  }
+
+  beforeAll(async () => {
+    me = await makeUser("moi");
+    mom = await makeUser("maman");
+
+    const acc = await me.client
+      .from("accounts")
+      .insert({ user_id: me.id, name: "Mon compte", opening_balance: 1000 })
+      .select("id")
+      .single();
+    expect(acc.error).toBeNull();
+    myAccountId = acc.data!.id;
+
+    const tx = await me.client
+      .from("transactions")
+      .insert({ user_id: me.id, account_id: myAccountId, kind: "expense", amount: 12.3 });
+    expect(tx.error).toBeNull();
+
+    const conv = await me.client
+      .from("ai_conversations")
+      .insert({ user_id: me.id, title: "Privé" })
+      .select("id")
+      .single();
+    myConversationId = conv.data!.id;
+    await me.client
+      .from("ai_messages")
+      .insert({ user_id: me.id, conversation_id: myConversationId, role: "user", content: "secret" });
+  });
+
+  afterAll(async () => {
+    for (const u of [me, mom]) if (u) await admin.auth.admin.deleteUser(u.id);
+  });
+
+  const privateTables = [
+    "accounts", "categories", "transactions", "budgets", "goals",
+    "ai_conversations", "ai_messages", "profiles", "user_settings",
+  ];
+
+  it.each(privateTables)("maman ne lit aucune ligne de moi dans %s", async (table) => {
+    const { data, error } = await mom.client.from(table).select("user_id");
+    expect(error).toBeNull();
+    expect((data ?? []).every((r) => r.user_id === mom.id)).toBe(true);
+  });
+
+  it("maman ne peut pas lire mon compte même en connaissant son id", async () => {
+    const { data } = await mom.client.from("accounts").select("*").eq("id", myAccountId);
+    expect(data).toEqual([]);
+  });
+
+  it("maman ne peut pas modifier mon compte", async () => {
+    const { data } = await mom.client
+      .from("accounts").update({ name: "piraté" }).eq("id", myAccountId).select();
+    expect(data).toEqual([]);
+    const { data: mine } = await me.client.from("accounts").select("name").eq("id", myAccountId).single();
+    expect(mine!.name).toBe("Mon compte");
+  });
+
+  it("maman ne peut pas supprimer mes transactions", async () => {
+    await mom.client.from("transactions").delete().eq("user_id", me.id);
+    const { count } = await me.client
+      .from("transactions").select("*", { count: "exact", head: true });
+    expect(count).toBe(1);
+  });
+
+  it("maman ne peut pas écrire au nom de moi", async () => {
+    const { error } = await mom.client.from("accounts").insert({ user_id: me.id, name: "injecté" });
+    expect(error?.code).toBe("42501");
+  });
+
+  it("maman ne peut pas rattacher une transaction à mon compte", async () => {
+    const { error } = await mom.client
+      .from("transactions")
+      .insert({ user_id: mom.id, account_id: myAccountId, kind: "income", amount: 1 });
+    expect(error?.code).toBe("23503");
+  });
+
+  it("maman ne peut pas écrire dans ma conversation IA", async () => {
+    const { error } = await mom.client.from("ai_messages").insert({
+      user_id: mom.id, conversation_id: myConversationId, role: "user", content: "x",
+    });
+    expect(error?.code).toBe("23503");
+  });
+
+  it("un visiteur non connecté n'a accès à rien", async () => {
+    const anon = createClient(url!, anonKey!, opts);
+    const { data, error } = await anon.from("transactions").select("*");
+    expect(error !== null || (data ?? []).length === 0).toBe(true);
+  });
+
+  it("supprimer le compte de maman n'affecte pas mes données", async () => {
+    const { error } = await admin.auth.admin.deleteUser(mom.id);
+    expect(error).toBeNull();
+    const { count } = await me.client
+      .from("transactions").select("*", { count: "exact", head: true });
+    expect(count).toBe(1);
+    const { count: momLeft } = await admin
+      .from("transactions").select("*", { count: "exact", head: true }).eq("user_id", mom.id);
+    expect(momLeft).toBe(0);
+    mom = undefined as never;
+  });
+});
