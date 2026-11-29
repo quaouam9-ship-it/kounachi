@@ -5,6 +5,7 @@ type DbError = { code?: string; message?: string } | null | undefined;
 /** Refus liés aux dettes et à leurs remboursements reliés (lot E). */
 function debtRule(msg: string, e: Dict["errors"]) {
   if (msg.includes("debt_overpaid")) return e.debtOverpaid;
+  if (msg.includes("debt_paid_managed")) return e.debtPaidManaged;
   if (msg.includes("debt_closed")) return e.debtClosed;
   if (msg.includes("debt_kind_mismatch")) return e.debtKindMismatch;
   if (msg.includes("debt_link_locked")) return e.debtLinkLocked;

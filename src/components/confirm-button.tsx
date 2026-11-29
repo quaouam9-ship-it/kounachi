@@ -20,6 +20,7 @@ export function ConfirmButton({
   variant = "delete",
   title,
   confirmLabel,
+  dismissLabel,
 }: {
   message: string;
   children: React.ReactNode;
@@ -30,6 +31,8 @@ export function ConfirmButton({
   /** Titre et bouton de confirmation personnalisés (ex. « Clôturer cette dette ? »). */
   title?: string;
   confirmLabel?: string;
+  /** Libellé du bouton qui referme sans rien faire (par défaut « Annuler »). */
+  dismissLabel?: string;
 }) {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -71,7 +74,7 @@ export function ConfirmButton({
           {!archive && <p className="muted small">{t.confirm.irreversible}</p>}
           <div className="confirm-actions">
             <button type="button" className="secondary" autoFocus onClick={() => dialog.current?.close()}>
-              {t.common.cancel}
+              {dismissLabel ?? t.common.cancel}
             </button>
             <button type="button" className={archive ? "" : "danger"} onClick={confirm}>
               {confirmLabel ?? (archive ? t.confirm.archiveYes : t.confirm.yes)}

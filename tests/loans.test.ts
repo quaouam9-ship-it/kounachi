@@ -50,10 +50,16 @@ describe("échéances", () => {
     });
   });
 
-  it("chronologie : versements reliés (récents d'abord) et part hors compte", () => {
-    const tl = repaymentTimeline(loan({ paid: 700 }), [rp("a", 200, "2026-09-05"), rp("b", 300, "2026-10-05"), rp("x", 99, "2026-10-01", "L9")]);
-    expect(tl.linked.map((r) => r.id)).toEqual(["b", "a"]);
-    expect(tl.offAccount).toBe(200);
+  it("chronologie : versements reliés et hors compte mêlés, récents d'abord", () => {
+    const off = [
+      { id: "o1", debt_id: "L1", amount: 150, occurred_on: "2026-10-20", note: "Espèces" },
+      { id: "o2", debt_id: "L9", amount: 99, occurred_on: "2026-10-21", note: "" },
+    ];
+    const tl = repaymentTimeline(loan({ paid: 650 }), [rp("a", 200, "2026-09-05"), rp("b", 300, "2026-10-05"), rp("x", 99, "2026-10-01", "L9")], off);
+    expect(tl.entries.map((e) => [e.kind, e.id])).toEqual([["off", "o1"], ["account", "b"], ["account", "a"]]);
+    expect(tl.unrecorded).toBe(0);
+    // Une part de remboursé sans aucun enregistrement reste visible (reprise d'anciennes données).
+    expect(repaymentTimeline(loan({ paid: 700 }), [rp("a", 200, "2026-09-05")]).unrecorded).toBe(500);
   });
 });
 

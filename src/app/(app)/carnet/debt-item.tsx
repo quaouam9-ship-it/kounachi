@@ -4,8 +4,9 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { Money } from "@/components/money";
 import { IconArchive, IconEdit, IconPlus, IconRestore, IconTrash } from "@/components/icons";
 import { fmt, type Dict } from "@/lib/i18n/dict";
-import { loanState, nextDueDate, repaymentTimeline, type Repayment } from "@/lib/loans";
-import { deleteDebt, repayDebt, setDebtClosed, updateDebt } from "./actions";
+import { loanState, nextDueDate, repaymentTimeline, type OffAccountRepayment, type Repayment } from "@/lib/loans";
+import { LoanTimeline } from "./loan-timeline";
+import { deleteDebt, deleteOffAccountRepayment, repayDebt, setDebtClosed, updateDebt } from "./actions";
 
 export type Debt = {
   id: string;
@@ -41,6 +42,7 @@ export function DebtItem({
   locale,
   accounts,
   repayments,
+  offAccount,
 }: {
   d: Debt;
   t: Dict;
@@ -52,11 +54,13 @@ export function DebtItem({
   locale: string;
   accounts: LoanAccount[];
   repayments: Repayment[];
+  /** Versements notés hors compte (lot I, suite) : annulables depuis la chronologie. */
+  offAccount: OffAccountRepayment[];
 }) {
   const c = t.carnet;
   const state = loanState(d);
   const remaining = state.remaining;
-  const timeline = repaymentTimeline(d, repayments);
+  const timeline = repaymentTimeline(d, repayments, offAccount);
   const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? t.dashboard.archivedAccount;
   const installment = Number(d.monthly_installment ?? 0);
   const pillClass = { active: "badge ai", partial: "badge gold", paid_off: "badge ok", archived: "badge" }[state.pill];
@@ -118,26 +122,17 @@ export function DebtItem({
         {!finished && d.due_date && !overdue && <span className="badge">{fmt(c.dueOn, { date: formatDate(d.due_date) })}</span>}
       </div>
 
-      {(timeline.linked.length > 0 || timeline.offAccount > 0) && (
-        <details className="reveal loan-timeline">
-          <summary>{fmt(c.timeline, { count: timeline.linked.length + (timeline.offAccount > 0 ? 1 : 0) })}</summary>
-          <ul>
-            {timeline.linked.map((r) => (
-              <li key={r.id}>
-                <span>{formatDate(r.occurred_on)}</span>
-                <span dir="auto" className="muted">{accountName(r.account_id)}</span>
-                <strong><Money value={r.amount} currency={currency} locale={locale} /></strong>
-              </li>
-            ))}
-            {timeline.offAccount > 0 && (
-              <li>
-                <span className="muted">{fmt(c.timelineOffAccount, { amount: "" }).replace(/\s*:?\s*$/, "")}</span>
-                <strong><Money value={timeline.offAccount} currency={currency} locale={locale} /></strong>
-              </li>
-            )}
-          </ul>
-        </details>
-      )}
+      <LoanTimeline
+        entries={timeline.entries}
+        unrecorded={timeline.unrecorded}
+        person={d.person}
+        t={t}
+        currency={currency}
+        locale={locale}
+        formatDate={formatDate}
+        accountName={accountName}
+        cancelAction={deleteOffAccountRepayment}
+      />
 
       <div className="item-actions debt-actions">
         {!finished && (

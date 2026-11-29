@@ -944,3 +944,10 @@ html[dir="rtl"] .amount-field { text-align: right; }
 }
 .loan-timeline li > span.muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .loan-timeline li:has(> span.muted:first-child) { grid-template-columns: minmax(0, 1fr) auto; }
+/* Chronologie des versements : « Hors compte » + bouton Annuler (≥ 48 px). */
+.loan-timeline li.timeline-off { grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 8px; }
+.timeline-off-label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.timeline-off-label .muted { overflow-wrap: anywhere; }
+.timeline-cancel { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+.timeline-cancel > fieldset { display: contents; }
+.timeline-cancel button.secondary { padding: 7px 14px; font-size: 13px; }

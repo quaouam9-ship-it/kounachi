@@ -22,6 +22,7 @@ import {
 } from "../src/lib/bank-sms";
 import { recordDaretPayment, removeDaret, setRoundClosed, updateDaret } from "../src/lib/daret";
 import { moveGoalMoney } from "../src/lib/savings";
+import { recordOffAccountRepayment, removeOffAccountRepayment } from "../src/lib/loans";
 import { localDate } from "../src/lib/format";
 import { DICTS, fmt } from "../src/lib/i18n/dict";
 
@@ -91,6 +92,7 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
   const privateTables = [
     "accounts", "categories", "transactions", "budgets", "goals", "darets", "daret_rounds", "debts",
     "bank_notifications", "bank_sync_settings", "monthly_flows", "category_budgets", "category_spending_summary",
+    "debt_offaccount_repayments",
     "ai_conversations", "ai_messages", "profiles", "user_settings",
   ];
 
@@ -749,6 +751,41 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
     expect(forged.error).not.toBeNull();
     const { data: seen } = await mom.client.from("debts").select("id").eq("id", loanRow!.id);
     expect(seen).toEqual([]);
+  });
+
+  it("prêts : versement hors compte traçable puis annulé (soldé → en cours), sans toucher aux comptes", async () => {
+    const fr = DICTS.fr;
+    const { data: loanRow } = await me.client
+      .from("debts").insert({ user_id: me.id, person: "Tante Fatima", direction: "owed_to_me", amount: 300 })
+      .select("id").single();
+    const state = async () =>
+      (await me.client.from("debts").select("paid, remaining_amount, status").eq("id", loanRow!.id).single()).data;
+    const { count: txBefore } = await me.client.from("transactions").select("*", { count: "exact", head: true });
+    const flowsBefore = (await me.client.from("monthly_flows").select("month, currency, income, expense").order("month")).data;
+
+    expect(await recordOffAccountRepayment(me.client, me.id, { debt_id: loanRow!.id, amount: 300 }, fr)).toEqual({ notice: fr.carnet.saved });
+    expect(await state()).toEqual({ paid: 300, remaining_amount: 0, status: "paid_off" });
+    expect(await recordOffAccountRepayment(me.client, me.id, { debt_id: loanRow!.id, amount: 1 }, fr))
+      .toEqual({ error: fr.errors.debtOverpaid, field: "amount" });
+    const { data: rows } = await me.client
+      .from("debt_offaccount_repayments").select("id, amount").eq("debt_id", loanRow!.id);
+    expect(rows).toHaveLength(1);
+
+    // Maman ne voit ni n'annule ce versement.
+    expect(await removeOffAccountRepayment(mom.client, mom.id, rows![0].id, fr)).toEqual({ error: fr.errors.offAccountNotFound });
+    expect(await state()).toEqual({ paid: 300, remaining_amount: 0, status: "paid_off" });
+
+    // Annulation : le prêt soldé repasse en cours, rien d'autre ne bouge.
+    expect(await removeOffAccountRepayment(me.client, me.id, rows![0].id, fr)).toEqual({ notice: fr.carnet.repaymentCancelled });
+    expect(await state()).toEqual({ paid: 0, remaining_amount: 300, status: "active" });
+    expect(await removeOffAccountRepayment(me.client, me.id, rows![0].id, fr)).toEqual({ error: fr.errors.offAccountNotFound });
+    const { count: txAfter } = await me.client.from("transactions").select("*", { count: "exact", head: true });
+    expect(txAfter).toBe(txBefore);
+    expect((await me.client.from("monthly_flows").select("month, currency, income, expense").order("month")).data).toEqual(flowsBefore);
+
+    // Le remboursé ne s'écrit jamais directement.
+    const direct = await me.client.from("debts").update({ paid: 100 }).eq("id", loanRow!.id);
+    expect(direct.error?.message).toContain("debt_paid_managed");
   });
 
   it("supprimer le compte de maman n'affecte pas mes données", async () => {

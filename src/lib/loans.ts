@@ -1,4 +1,9 @@
 // Lot I : prêts empruntés (« je dois ») et accordés (« on me doit »).
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { debtErrorMessage } from "./db-errors";
+import { localDate } from "./format";
+import type { Dict } from "./i18n/dict";
+
 // La table debts (lot E) porte le montant, le remboursé tenu par la base
 // (remboursements reliés), le reste dû et le statut dérivés. Ce module calcule
 // l'affichage : pastille, jauge, échéance, mensualités dues ce mois-ci,
@@ -73,15 +78,83 @@ export function installmentsDue(loans: Loan[], repayments: Repayment[], today: s
   return { items, count: items.length, total: Math.round(items.reduce((s, i) => s + i.due, 0) * 100) / 100 };
 }
 
+/** Versement noté « hors compte » (espèces de la main à la main…), traçable et annulable. */
+export type OffAccountRepayment = {
+  id: string;
+  debt_id: string;
+  amount: number | string;
+  occurred_on: string;
+  note: string;
+  created_at?: string;
+};
+
+export type TimelineEntry =
+  | { kind: "account"; id: string; amount: number; occurred_on: string; account_id: string }
+  | { kind: "off"; id: string; amount: number; occurred_on: string; note: string };
+
 /**
- * Chronologie des versements d'un prêt : remboursements reliés (plus récents
- * d'abord) et part notée « hors compte » (remboursé − somme des reliés).
+ * Chronologie des versements d'un prêt, plus récents d'abord : remboursements
+ * reliés à une opération (supprimables depuis l'historique) et versements
+ * hors compte (annulables ici). `unrecorded` : part du remboursé qu'aucun
+ * enregistrement ne justifie (ne devrait plus exister après la reprise).
  */
-export function repaymentTimeline(d: Loan, repayments: Repayment[]) {
-  const linked = repayments
-    .filter((r) => r.debt_id === d.id)
-    .sort((a, b) => (a.occurred_on < b.occurred_on ? 1 : a.occurred_on > b.occurred_on ? -1 : 0));
-  const linkedTotal = linked.reduce((s, r) => s + Number(r.amount), 0);
-  const offAccount = Math.max(0, Math.round((Number(d.paid) - linkedTotal) * 100) / 100);
-  return { linked, offAccount };
+export function repaymentTimeline(d: Loan, repayments: Repayment[], offAccount: OffAccountRepayment[] = []) {
+  const entries: TimelineEntry[] = [
+    ...repayments
+      .filter((r) => r.debt_id === d.id)
+      .map((r) => ({ kind: "account" as const, id: r.id, amount: Number(r.amount), occurred_on: r.occurred_on, account_id: r.account_id })),
+    ...offAccount
+      .filter((r) => r.debt_id === d.id)
+      .map((r) => ({ kind: "off" as const, id: r.id, amount: Number(r.amount), occurred_on: r.occurred_on, note: r.note })),
+  ].sort((a, b) => (a.occurred_on < b.occurred_on ? 1 : a.occurred_on > b.occurred_on ? -1 : 0));
+  const recorded = entries.reduce((sum, e) => sum + e.amount, 0);
+  const unrecorded = Math.max(0, Math.round((Number(d.paid) - recorded) * 100) / 100);
+  return { entries, unrecorded };
+}
+
+export type LoanResult = { error?: string; notice?: string; field?: string };
+const UUID_RE = /^[0-9a-f-]{36}$/i;
+
+/** Noter un versement hors compte : la base met à jour le remboursé (plafond, prêt clôturé). */
+export async function recordOffAccountRepayment(
+  supabase: SupabaseClient,
+  userId: string,
+  input: { debt_id: string; amount: number; occurred_on?: string; note?: string },
+  t: Dict,
+): Promise<LoanResult> {
+  const { error } = await supabase.from("debt_offaccount_repayments").insert({
+    user_id: userId,
+    debt_id: input.debt_id,
+    amount: input.amount,
+    occurred_on: input.occurred_on ?? localDate(),
+    note: (input.note ?? "").slice(0, 200),
+  });
+  if (error) {
+    const mapped = debtErrorMessage(error, t.errors);
+    return { error: mapped, field: mapped === t.errors.debtOverpaid ? "amount" : undefined };
+  }
+  return { notice: t.carnet.saved };
+}
+
+/**
+ * Annuler un versement hors compte : seul le propriétaire peut le faire (RLS +
+ * filtre user_id) ; la base recalcule le remboursé, le reste dû et le statut.
+ * Aucun compte ni total du mois n'est touché.
+ */
+export async function removeOffAccountRepayment(
+  supabase: SupabaseClient,
+  userId: string,
+  id: unknown,
+  t: Dict,
+): Promise<LoanResult> {
+  if (typeof id !== "string" || !UUID_RE.test(id)) return { error: t.errors.offAccountNotFound };
+  const { data, error } = await supabase
+    .from("debt_offaccount_repayments")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", userId)
+    .select("id");
+  if (error) return { error: debtErrorMessage(error, t.errors) };
+  if (!data?.length) return { error: t.errors.offAccountNotFound };
+  return { notice: t.carnet.repaymentCancelled };
 }

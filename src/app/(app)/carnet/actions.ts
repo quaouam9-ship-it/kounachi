@@ -11,6 +11,7 @@ import { fmt } from "@/lib/i18n/dict";
 import { getDict } from "@/lib/i18n/server";
 import { debtRemaining } from "@/lib/planning";
 import { recordDaretPayment, removeDaret, setDaretClosed, setRoundClosed, updateDaret } from "@/lib/daret";
+import { recordOffAccountRepayment, removeOffAccountRepayment } from "@/lib/loans";
 import { debtEditSchema, debtRepaySchema, loanOptionsSchema, positiveAmount } from "@/lib/schemas";
 import { invalid } from "@/lib/form-errors";
 
@@ -221,12 +222,9 @@ export async function repayDebt(_prev: ActionState, formData: FormData): Promise
     });
     if (error) return { error: transactionErrorMessage(error, t.errors) };
   } else {
-    const { error } = await supabase
-      .from("debts")
-      .update({ paid: Math.round((Number(debt.paid) + parsed.data.amount) * 100) / 100 })
-      .eq("id", debt.id)
-      .eq("user_id", user.id);
-    if (error) return { error: debtErrorMessage(error, t.errors) };
+    // Hors compte : un versement traçable (et annulable) ; la base met à jour le remboursé.
+    const result = await recordOffAccountRepayment(supabase, user.id, { debt_id: debt.id, amount: parsed.data.amount }, t);
+    if (result.error) return result;
   }
   refresh();
   return { notice: t.carnet.saved };
@@ -299,4 +297,16 @@ export async function deleteDebt(_prev: ActionState, formData: FormData): Promis
   if (error) return { error: error.code === "23503" ? t.errors.debtHasRepayments : t.errors.deleteFailed };
   refresh();
   return {};
+}
+/**
+ * Annuler un versement noté hors compte (depuis la chronologie du prêt).
+ * Personne prise dans la session, propriété vérifiée (RLS + user_id) ; la base
+ * recalcule le remboursé, le reste dû et le statut (soldé → en cours).
+ */
+export async function deleteOffAccountRepayment(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, user } = await requireUser();
+  const t = await getDict();
+  const result = await removeOffAccountRepayment(supabase, user.id, formData.get("id"), t);
+  if (!result.error) refresh();
+  return result;
 }

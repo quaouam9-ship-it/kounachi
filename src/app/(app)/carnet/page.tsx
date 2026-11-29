@@ -7,7 +7,7 @@ import { fmt, intlLocale } from "@/lib/i18n/dict";
 import { getDict, getLang } from "@/lib/i18n/server";
 import { ROUND_COLUMNS, type DaretRound } from "@/lib/daret";
 import { debtRemaining } from "@/lib/planning";
-import type { Repayment } from "@/lib/loans";
+import type { OffAccountRepayment, Repayment } from "@/lib/loans";
 import { AmountInput } from "@/components/amount-input";
 import { DaretItem, type Daret } from "./daret-item";
 import { DebtItem, type Debt } from "./debt-item";
@@ -61,6 +61,12 @@ export default async function CarnetPage() {
     .eq("user_id", user.id)
     .not("debt_id", "is", null);
   const loanRepayments = (repayments ?? []) as Repayment[];
+  const { data: offRows } = await supabase
+    .from("debt_offaccount_repayments")
+    .select("id, debt_id, amount, occurred_on, note, created_at")
+    .eq("user_id", user.id)
+    .order("occurred_on", { ascending: false });
+  const offAccount = (offRows ?? []) as OffAccountRepayment[];
   const linked = new Map<string, number>();
   for (const r of loanRepayments) linked.set(r.debt_id, (linked.get(r.debt_id) ?? 0) + 1);
 
@@ -167,7 +173,7 @@ export default async function CarnetPage() {
         {activeDebts.length ? (
           <div className="item-list">
             {activeDebts.map((d) => (
-              <DebtItem key={d.id} d={d} t={t} money={money} currency={currency} locale={locale} formatDate={formatDate} today={today} linkedCount={linked.get(d.id) ?? 0} accounts={accounts ?? []} repayments={loanRepayments} />
+              <DebtItem key={d.id} d={d} t={t} money={money} currency={currency} locale={locale} formatDate={formatDate} today={today} linkedCount={linked.get(d.id) ?? 0} accounts={accounts ?? []} repayments={loanRepayments} offAccount={offAccount} />
             ))}
           </div>
         ) : (
@@ -182,7 +188,7 @@ export default async function CarnetPage() {
             <summary>{fmt(c.finishedSection, { count: finishedDebts.length })}</summary>
             <div className="item-list" style={{ marginTop: 12 }}>
               {finishedDebts.map((d) => (
-                <DebtItem key={d.id} d={d} t={t} money={money} currency={currency} locale={locale} formatDate={formatDate} today={today} linkedCount={linked.get(d.id) ?? 0} accounts={accounts ?? []} repayments={loanRepayments} />
+                <DebtItem key={d.id} d={d} t={t} money={money} currency={currency} locale={locale} formatDate={formatDate} today={today} linkedCount={linked.get(d.id) ?? 0} accounts={accounts ?? []} repayments={loanRepayments} offAccount={offAccount} />
               ))}
             </div>
           </details>
