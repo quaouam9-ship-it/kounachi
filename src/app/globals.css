@@ -910,3 +910,21 @@ html[dir="rtl"] .amount-field { text-align: right; }
 .tx-pills { display: flex; flex-wrap: wrap; gap: 4px; }
 .paste-sms { margin: 0 0 16px; padding-top: 0; border-top: 0; }
 .paste-sms textarea { min-height: 96px; }
+
+/* ------------------------------------------------------------------ */
+/* Lot H : épargne, plafonds, rattrapage daret                         */
+/* ------------------------------------------------------------------ */
+.goal-suggestion { color: var(--k-pill-info); font-size: 14px; font-weight: 600; }
+.spending-card .card-head { flex-wrap: wrap; }
+.spending-total { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 15px; }
+.spending-total strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.spending-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.spending-item { display: grid; gap: 6px; }
+.spending-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.spending-head strong { min-width: 0; overflow-wrap: anywhere; }
+.spending-item .item-tags { align-items: center; }
+.daret-round-choice { display: grid; gap: 6px; flex: 1 1 100%; margin: 0; }
+.category-budget { margin-top: 0; padding-top: 0; border-top: 0; flex: 0 1 auto; }
+.category-budget[open] { flex-basis: 100%; }
+.category-budget .inline-form { margin-top: 8px; }
+.recurring-left { line-height: 1.5; }

@@ -13,6 +13,8 @@ import { daretStatus, daysBetween, daysLeftInMonth, debtRemaining, monthlyNeeded
 import { getDict, getLang } from "@/lib/i18n/server";
 import { deleteTransaction } from "./actions";
 import { BankInbox, type PendingBankNotification } from "./bank-inbox";
+import { SpendingCard, type CategorySpending } from "./spending-card";
+import { detectRecurring, perDayAfterRecurring, unpaidRecurring } from "@/lib/spending-insights";
 
 
 // Couleurs douces pour distinguer les catégories d'un coup d'œil.
@@ -64,6 +66,7 @@ export default async function DashboardPage() {
       .from("transactions")
       .select(
         `id, account_id, kind, amount, occurred_on, description, source, transfer_id, categories(name, key),
+         goal:goals!transactions_savings_goal_fk(name),
          contribution:daret_rounds!transactions_daret_contribution_fk(round_no, darets(name)),
          pot:daret_rounds!transactions_daret_pot_fk(round_no, darets(name))`,
       )
@@ -85,6 +88,7 @@ export default async function DashboardPage() {
   const activeAccounts = allAccounts.filter((a) => !a.archived);
   const archivedAccounts = allAccounts.filter((a) => a.archived);
   const anyAccountById = new Map(allAccounts.map((a) => [a.id, a]));
+  const accountCurrency = new Map(activeAccounts.map((a) => [a.id, a.currency]));
   const balances = accountBalances(allAccounts, allTx ?? []);
 
   // Totaux PAR DEVISE : on n'additionne jamais des euros et des dirhams.
@@ -111,6 +115,50 @@ export default async function DashboardPage() {
   const flow = (flows ?? []).find((f) => f.currency === mainCurrency);
   const monthIncome = Number(flow?.income ?? 0);
   const monthExpense = Number(flow?.expense ?? 0);
+
+  // Pilotage des dépenses (lot H) : par catégorie, plafonds, charges récurrentes.
+  const [py, pm] = month.split("-").map(Number);
+  const prevMonth = new Date(Date.UTC(py, pm - 2, 1)).toISOString().slice(0, 7);
+  const fourMonthsAgo = new Date(Date.UTC(py, pm - 4, 1)).toISOString().slice(0, 10);
+  const [{ data: catSpend }, { data: catBudgets }, { data: catNames }, { data: recentExpenses }, { data: prevFlows }] = await Promise.all([
+    supabase
+      .from("category_spending_summary")
+      .select("month, category_id, currency, spent")
+      .eq("user_id", user.id)
+      .in("month", [`${month}-01`, `${prevMonth}-01`]),
+    supabase.from("category_budgets").select("category_id, monthly_limit").eq("user_id", user.id),
+    supabase.from("categories").select("id, name, key").eq("user_id", user.id),
+    supabase
+      .from("transactions")
+      .select("amount, occurred_on, category_id, description, transfer_id, debt_id, account_id")
+      .eq("user_id", user.id)
+      .eq("kind", "expense")
+      .gte("occurred_on", fourMonthsAgo),
+    supabase.from("monthly_flows").select("currency, expense").eq("user_id", user.id).eq("month", `${prevMonth}-01`),
+  ]);
+  const catLabel = new Map((catNames ?? []).map((c) => [c.id as string, categoryName(t, c.name, c.key)]));
+  const limitOf = new Map((catBudgets ?? []).map((b) => [b.category_id as string, Number(b.monthly_limit)]));
+  const spendRows = new Map<string, CategorySpending>();
+  for (const r of catSpend ?? []) {
+    if (r.currency !== mainCurrency || !r.category_id) continue;
+    const row = spendRows.get(r.category_id) ?? {
+      id: r.category_id, label: catLabel.get(r.category_id) ?? "", spent: 0, previous: 0, limit: limitOf.get(r.category_id) ?? null,
+    };
+    if (r.month === `${month}-01`) row.spent += Number(r.spent);
+    else row.previous += Number(r.spent);
+    spendRows.set(r.category_id, row);
+  }
+  // Catégories plafonnées sans dépense ce mois-ci : affichées à 0.
+  for (const [id, limit] of limitOf) {
+    if (!spendRows.has(id)) spendRows.set(id, { id, label: catLabel.get(id) ?? "", spent: 0, previous: 0, limit });
+  }
+  const previousExpense = Number((prevFlows ?? []).find((f) => f.currency === mainCurrency)?.expense ?? 0);
+  // Charges récurrentes connues (même compte de devise principale), pas encore payées ce mois-ci.
+  const recurring = detectRecurring(
+    (recentExpenses ?? []).filter((e) => accountCurrency.get(e.account_id) === mainCurrency),
+    today,
+  );
+  const pendingRecurring = unpaidRecurring(recurring);
 
   // Messages bancaires en attente (carte « À confirmer »).
   const [{ data: pendingBank }, { data: bankSettings }] = await Promise.all([
@@ -279,6 +327,14 @@ export default async function DashboardPage() {
                 ) : (
                   <p className="notice soft" style={{ marginTop: 6 }}>{fmt(t.plan.overspent, { amount: money(-leftToSpend) })}</p>
                 )}
+                {/* Reste par jour une fois payées les charges récurrentes connues de la fin du mois (lot H). */}
+                {leftToSpend >= 0 && pendingRecurring.count > 0 && (
+                  <p className="muted small recurring-left" style={{ margin: "6px 0 0" }}>
+                    {fmt(t.plan.recurringLeft, { amount: money(pendingRecurring.total), count: pendingRecurring.count })}
+                    {" — "}
+                    {fmt(t.plan.perDayAfterRecurring, { amount: money(perDayAfterRecurring(leftToSpend, pendingRecurring.total, daysLeft)) })}
+                  </p>
+                )}
                 <p className="muted small" style={{ margin: "10px 0 0" }}>
                   {fmt(t.plan.breakdown, { income: money(monthIncome), expense: money(monthExpense), planned: money(planned) })}
                 </p>
@@ -301,6 +357,17 @@ export default async function DashboardPage() {
           )}
         </div>
       </div>
+
+      {(spendRows.size > 0 || monthExpense > 0) && (
+        <SpendingCard
+          rows={[...spendRows.values()]}
+          monthTotal={monthExpense}
+          previousTotal={previousExpense}
+          currency={mainCurrency}
+          locale={locale}
+          t={t}
+        />
+      )}
 
       <section className="card" style={{ marginTop: 20 }}>
         <div className="card-head">
@@ -325,6 +392,7 @@ export default async function DashboardPage() {
                     const [bg, fg] = toneFor(rawCat ?? title);
                     // Opération reliée à une cotisation ou à une cagnotte de daret (lot F).
                     const daretLink = daretLinkOf(tx);
+                    const goalName = (tx.goal as unknown as { name: string } | null)?.name ?? null;
                     const daretLabel = daretLink
                       ? fmt(daretLink.role === "pot" ? t.carnet.linkedPot : t.carnet.linkedContribution, daretLink)
                       : null;
@@ -341,9 +409,10 @@ export default async function DashboardPage() {
                           <strong dir="auto">{title}</strong>
                           <span>{[cat, accountLabel].filter(Boolean).join(" · ")}</span>
                           {daretLabel && <span className="badge tx-link" dir="auto">{daretLabel}</span>}
-                          {(tx.transfer_id || tx.source === "bank_sms") && (
+                          {(tx.transfer_id || tx.source === "bank_sms" || goalName) && (
                             <span className="tx-pills">
                               {tx.transfer_id && <span className="badge tx-link">{t.bank.pillTransfer}</span>}
+                              {goalName && <span className="badge ok tx-link" dir="auto">{fmt(t.goals.linkedGoal, { name: goalName })}</span>}
                               {tx.source === "bank_sms" && <span className="badge ai tx-link">{t.bank.pillSms}</span>}
                             </span>
                           )}

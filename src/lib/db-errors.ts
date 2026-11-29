@@ -54,6 +54,11 @@ export function transactionErrorMessage(error: DbError, e: Dict["errors"]) {
   if (debt) return debt;
   const daret = daretRule(msg, e);
   if (daret) return daret.error;
+  // Objectifs reliés (lot H).
+  if (msg.includes("goals_saved_le_target")) return e.goalSavedAboveTarget;
+  if (msg.includes("goals_saved_amount_check")) return e.goalInsufficient;
+  if (msg.includes("goal_closed")) return e.goalClosed;
+  if (msg.includes("transactions_savings_link")) return e.savingsLinkInvalid;
   // Transferts internes (lot G) : sens et compte d'une jambe figés, lien figé.
   if (msg.includes("transfer_leg_locked")) return e.transferLegLocked;
   if (msg.includes("transfer_link_locked") || msg.includes("transfer_not_linkable")) return e.transferLinkLocked;

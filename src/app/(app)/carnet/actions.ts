@@ -106,7 +106,9 @@ export async function receiveDaret(_prev: ActionState, formData: FormData): Prom
     round_id: formData.get("round_id"),
     amount: formData.get("amount"),
     account_id: formData.get("account_id"),
+    goal_id: formData.get("goal_id"),
   }, t);
+  if (!result.error) revalidatePath("/goals");
   if (!result.error) refresh();
   return result;
 }

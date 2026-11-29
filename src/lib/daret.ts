@@ -11,6 +11,7 @@ import { daretErrorMessage, transactionErrorField, transactionErrorMessage } fro
 import { invalid } from "./form-errors";
 import { localDate } from "./format";
 import { fmt, type Dict } from "./i18n/dict";
+import { moveGoalMoney } from "./savings";
 import { daretEditSchema, daretPaySchema } from "./schemas";
 
 export type DaretResult = { error?: string; notice?: string; field?: string };
@@ -74,7 +75,7 @@ export async function recordDaretPayment(
   supabase: SupabaseClient,
   userId: string,
   role: "contribution" | "pot",
-  input: { round_id: unknown; amount: unknown; account_id?: unknown },
+  input: { round_id: unknown; amount: unknown; account_id?: unknown; goal_id?: unknown },
   t: Dict,
   today = localDate(),
 ): Promise<DaretResult> {
@@ -82,6 +83,21 @@ export async function recordDaretPayment(
   const parsed = daretPaySchema(e).safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
   const { round_id, amount, account_id } = parsed.data;
+  // Fléchage vers un objectif : cagnotte uniquement (lot H).
+  const goal_id = role === "pot" ? parsed.data.goal_id : undefined;
+  if (goal_id) {
+    const { data: goal } = await supabase
+      .from("goals")
+      .select("target_amount, saved_amount, closed_at")
+      .eq("id", goal_id)
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!goal) return { error: e.goalNotFound, field: "goal_id" };
+    if (goal.closed_at) return { error: e.goalClosed, field: "goal_id" };
+    if (Number(goal.saved_amount) + amount > Number(goal.target_amount) + 0.001) {
+      return { error: e.goalSavedAboveTarget, field: "goal_id" };
+    }
+  }
 
   const round = await loadRound(supabase, userId, round_id);
   if (!round) return { error: e.daretRoundNotFound };
@@ -104,6 +120,8 @@ export async function recordDaretPayment(
       occurred_on: today,
       description: fmt(role === "pot" ? t.carnet.txPot : t.carnet.txContribution, { name }).slice(0, 200),
       ...(role === "pot" ? { daret_pot_round_id: round.id } : { daret_contribution_round_id: round.id }),
+      // La cagnotte reliée alimente aussi l'objectif (la base tient le mis de côté).
+      ...(goal_id ? { savings_goal_id: goal_id } : {}),
     });
     if (error) return { error: transactionErrorMessage(error, e), field: transactionErrorField(error, e) };
   } else {
@@ -119,6 +137,11 @@ export async function recordDaretPayment(
       .select("id");
     if (error) return daretErrorMessage(error, e);
     if (!data?.length) return { error: e.daretRoundNotFound };
+    // Sans compte : la cagnotte est simplement mise de côté sur l'objectif.
+    if (goal_id) {
+      const moved = await moveGoalMoney(supabase, userId, "in", { goal_id, amount }, t, today);
+      if (moved.error) return { ...moved, field: "goal_id" };
+    }
   }
 
   const fullyDone =

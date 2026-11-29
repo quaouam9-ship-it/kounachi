@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { originalName } from "@/lib/categories";
 import type { Dict } from "@/lib/i18n/dict";
 import { getDict } from "@/lib/i18n/server";
-import { categoryCreateSchema, categoryRenameSchema, categoryVisibilitySchema } from "@/lib/schemas";
+import { categoryBudgetSchema, categoryCreateSchema, categoryRenameSchema, categoryVisibilitySchema } from "@/lib/schemas";
 import { invalid } from "@/lib/form-errors";
 
 // Règles communes : utilisateur pris dans la session (jamais dans le formulaire),
@@ -99,4 +99,48 @@ export async function restoreCategoryName(_prev: ActionState, formData: FormData
   if (error) return { error: writeError(error, t.errors) };
   refresh();
   return { notice: t.categoriesPage.restored };
+}
+
+// ---------------------------------------------------------------------------
+// Plafonds mensuels (lot H) : un par catégorie de dépense, mis à jour en place.
+// ---------------------------------------------------------------------------
+export async function setCategoryBudget(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, user } = await requireUser();
+  const t = await getDict();
+  const parsed = categoryBudgetSchema(t.errors).safeParse({
+    category_id: formData.get("category_id"),
+    monthly_limit: formData.get("monthly_limit"),
+  });
+  if (!parsed.success) return invalid(parsed.error);
+  const { category_id, monthly_limit } = parsed.data;
+
+  const { data: updated, error: updateError } = await supabase
+    .from("category_budgets")
+    .update({ monthly_limit })
+    .eq("user_id", user.id)
+    .eq("category_id", category_id)
+    .select("id");
+  if (updateError) return { error: t.errors.saveFailed, field: "monthly_limit" };
+  if (!updated?.length) {
+    const { error } = await supabase.from("category_budgets").insert({ user_id: user.id, category_id, monthly_limit });
+    if (error) {
+      return {
+        error: error.message.includes("budget_category_kind") ? t.errors.budgetCategoryKind : t.errors.saveFailed,
+        field: "monthly_limit",
+      };
+    }
+  }
+  refresh();
+  return { notice: t.budgets.saved };
+}
+
+export async function removeCategoryBudget(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, user } = await requireUser();
+  const t = await getDict();
+  const id = categoryVisibilitySchema(t.errors).pick({ id: true }).safeParse({ id: formData.get("category_id") });
+  if (!id.success) return { error: t.errors.categoryNotFound };
+  const { error } = await supabase.from("category_budgets").delete().eq("user_id", user.id).eq("category_id", id.data.id);
+  if (error) return { error: t.errors.saveFailed };
+  refresh();
+  return { notice: t.budgets.removed };
 }

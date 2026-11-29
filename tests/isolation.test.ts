@@ -21,6 +21,7 @@ import {
   submitPastedSms,
 } from "../src/lib/bank-sms";
 import { recordDaretPayment, removeDaret, setRoundClosed, updateDaret } from "../src/lib/daret";
+import { moveGoalMoney } from "../src/lib/savings";
 import { localDate } from "../src/lib/format";
 import { DICTS, fmt } from "../src/lib/i18n/dict";
 
@@ -89,7 +90,7 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
 
   const privateTables = [
     "accounts", "categories", "transactions", "budgets", "goals", "darets", "daret_rounds", "debts",
-    "bank_notifications", "bank_sync_settings", "monthly_flows",
+    "bank_notifications", "bank_sync_settings", "monthly_flows", "category_budgets", "category_spending_summary",
     "ai_conversations", "ai_messages", "profiles", "user_settings",
   ];
 
@@ -622,6 +623,97 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
     const { token } = await issueBankToken(me.client, me.id, DICTS.fr);
     expect((await send(token!)).status).not.toBe(429);
     await revokeBankToken(me.client, me.id, DICTS.fr);
+  });
+
+  // -------------------------------------------------------------------------
+  // Lot H : épargne par objectifs, cagnotte → objectif, rattrapage daret
+  // -------------------------------------------------------------------------
+  it("épargne : transfert lié vers le compte support, simple mise de côté, retrait, modification depuis l'historique", async () => {
+    const fr = DICTS.fr;
+    const today = localDate();
+    const { data: bank } = await me.client
+      .from("accounts").insert({ user_id: me.id, name: "Banque H", currency: "EUR" }).select("id").single();
+    const { data: savings } = await me.client
+      .from("accounts").insert({ user_id: me.id, name: "Épargne H", type: "savings", currency: "EUR" }).select("id").single();
+    const { data: goal } = await me.client
+      .from("goals").insert({ user_id: me.id, name: "Mouton", kind: "aid_adha", target_amount: 1000, account_id: savings!.id, auto_save_pct: 10 })
+      .select("id").single();
+    const saved = async () => Number((await me.client.from("goals").select("saved_amount").eq("id", goal!.id).single()).data!.saved_amount);
+    const flows = async () => (await me.client.from("monthly_flows").select("month, currency, income, expense").order("month")).data;
+    const flowsBefore = await flows();
+
+    // Depuis un autre compte : transfert lié, la jambe d'arrivée porte le lien.
+    expect(await moveGoalMoney(me.client, me.id, "in", { goal_id: goal!.id, amount: "٣٠٠", account_id: bank!.id }, fr, today))
+      .toEqual({ notice: fr.goals.added });
+    expect(await saved()).toBe(300);
+    const { data: legs } = await me.client
+      .from("transactions").select("id, account_id, kind, savings_goal_id, transfer_id").eq("savings_goal_id", goal!.id);
+    expect(legs).toHaveLength(1);
+    expect(legs![0]).toMatchObject({ account_id: savings!.id, kind: "income" });
+    expect(await flows()).toEqual(flowsBefore); // un transfert n'est ni revenu ni dépense
+
+    // Sans mouvement : simple mise de côté, aucune opération créée.
+    await moveGoalMoney(me.client, me.id, "in", { goal_id: goal!.id, amount: "100" }, fr, today);
+    expect(await saved()).toBe(400);
+
+    // Retrait vers la banque (transfert lié) ; au-delà du mis de côté : refusé sous le champ.
+    expect(await moveGoalMoney(me.client, me.id, "out", { goal_id: goal!.id, amount: "50", account_id: bank!.id }, fr, today))
+      .toEqual({ notice: fr.goals.withdrawn });
+    expect(await saved()).toBe(350);
+    expect(await moveGoalMoney(me.client, me.id, "out", { goal_id: goal!.id, amount: "9999" }, fr, today))
+      .toEqual({ error: fr.errors.goalInsufficient, field: "amount" });
+    expect(await moveGoalMoney(me.client, me.id, "in", { goal_id: goal!.id, amount: "700" }, fr, today))
+      .toEqual({ error: fr.errors.goalSavedAboveTarget, field: "amount" });
+
+    // Lot B : modifier le versement (300 → 250) ; la jumelle et l'objectif suivent.
+    await me.client.from("transactions").update({ amount: 250 }).eq("id", legs![0].id);
+    expect(await saved()).toBe(300);
+    const { data: twin } = await me.client
+      .from("transactions").select("amount").eq("transfer_id", legs![0].transfer_id!).eq("kind", "expense").single();
+    expect(twin!.amount).toBe(250);
+
+    // Objectif archivé : plus rien ne s'y relie.
+    await me.client.from("goals").update({ closed_at: new Date().toISOString() }).eq("id", goal!.id);
+    expect((await moveGoalMoney(me.client, me.id, "in", { goal_id: goal!.id, amount: "10", account_id: bank!.id }, fr, today)).error)
+      .toBe(fr.errors.goalClosed);
+    await me.client.from("goals").update({ closed_at: null }).eq("id", goal!.id);
+  });
+
+  it("daret : cagnotte fléchée vers un objectif, et cotisation en retard payée sur son tour", async () => {
+    const fr = DICTS.fr;
+    const today = localDate();
+    const { data: bank } = await me.client.from("accounts").select("id").eq("name", "Banque H").single();
+    const { data: goal } = await me.client.from("goals").select("id, saved_amount").eq("name", "Mouton").single();
+    const before = Number(goal!.saved_amount);
+
+    // Mon tour = ce mois-ci : la cagnotte encaissée alimente l'objectif.
+    const { data: d1 } = await me.client
+      .from("darets").insert({ user_id: me.id, name: "Daret H", contribution: 100, members: 2, my_turn: 1, start_month: `${today.slice(0, 7)}-01` })
+      .select("id").single();
+    const { data: r1 } = await me.client.from("daret_rounds").select("id").eq("daret_id", d1!.id).eq("round_no", 1).single();
+    expect(await recordDaretPayment(me.client, me.id, "pot", { round_id: r1!.id, amount: "200", account_id: bank!.id, goal_id: goal!.id }, fr, today))
+      .toEqual({ notice: fr.carnet.received });
+    const { data: g } = await me.client.from("goals").select("saved_amount").eq("id", goal!.id).single();
+    expect(Number(g!.saved_amount)).toBe(before + 200);
+    const { data: potTx } = await me.client
+      .from("transactions").select("kind, savings_goal_id").eq("daret_pot_round_id", r1!.id).single();
+    expect(potTx).toEqual({ kind: "income", savings_goal_id: goal!.id });
+
+    // Daret commencée il y a 2 mois : le tour 1 (en retard) se paie sur son tour précis.
+    const [y, m] = today.slice(0, 7).split("-").map(Number);
+    const start = new Date(Date.UTC(y, m - 3, 1)).toISOString().slice(0, 10);
+    const { data: d2 } = await me.client
+      .from("darets").insert({ user_id: me.id, name: "Daret retard", contribution: 150, members: 4, my_turn: 4, start_month: start })
+      .select("id").single();
+    const { data: late } = await me.client.from("daret_rounds").select("id, month").eq("daret_id", d2!.id).eq("round_no", 1).single();
+    expect(await recordDaretPayment(me.client, me.id, "contribution", { round_id: late!.id, amount: "150", account_id: bank!.id }, fr, today))
+      .toEqual({ notice: fr.carnet.paidThisMonth });
+    const { data: paid } = await me.client
+      .from("daret_rounds").select("round_no, contribution_status").eq("daret_id", d2!.id).order("round_no");
+    expect(paid!.map((r) => r.contribution_status)).toEqual(["paid", "pending", "pending", "pending"]);
+    const { data: lateTx } = await me.client
+      .from("transactions").select("daret_contribution_round_id").eq("daret_contribution_round_id", late!.id).single();
+    expect(lateTx!.daret_contribution_round_id).toBe(late!.id);
   });
 
   it("supprimer le compte de maman n'affecte pas mes données", async () => {

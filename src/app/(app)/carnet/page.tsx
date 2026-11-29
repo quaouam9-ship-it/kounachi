@@ -33,6 +33,14 @@ export default async function CarnetPage() {
     supabase.from("accounts").select("id, name, currency").eq("user_id", user.id).eq("archived", false).order("created_at"),
     supabase.from("user_settings").select("currency").eq("user_id", user.id).single(),
   ]);
+  // Objectifs actifs : une cagnotte encaissée peut y être fléchée (lot H).
+  const { data: activeGoals } = await supabase
+    .from("goals")
+    .select("id, name")
+    .eq("user_id", user.id)
+    .eq("status", "active")
+    .order("target_date", { ascending: true, nullsFirst: false });
+
   // Tours de chaque daret (lot F) : cotisations et cagnotte tenues par la base.
   const { data: rounds } = await supabase
     .from("daret_rounds")
@@ -101,6 +109,7 @@ export default async function CarnetPage() {
                 money={money}
                 formatMonth={formatMonth}
                 accountSelect={accountSelect}
+                goals={activeGoals ?? []}
               />
             ))}
           </div>

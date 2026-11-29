@@ -6,7 +6,8 @@ import type { ActionState } from "@/components/action-form";
 import { requireUser } from "@/lib/auth";
 import { goalErrorMessage } from "@/lib/db-errors";
 import { getDict } from "@/lib/i18n/server";
-import { goalEditSchema, positiveAmount } from "@/lib/schemas";
+import { moveGoalMoney } from "@/lib/savings";
+import { goalEditSchema, goalOptionsSchema, positiveAmount } from "@/lib/schemas";
 import { invalid } from "@/lib/form-errors";
 
 // Règles communes : utilisateur pris dans la session, validation Zod (fr / ar),
@@ -19,6 +20,7 @@ const KINDS = ["custom", "aid_adha", "ramadan", "rentree", "summer"] as const;
 function refresh() {
   revalidatePath("/goals");
   revalidatePath("/dashboard");
+  revalidatePath("/accounts");
 }
 
 export async function createGoal(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -42,9 +44,14 @@ export async function createGoal(_prev: ActionState, formData: FormData): Promis
     target_date: formData.get("target_date"),
   });
   if (!parsed.success) return invalid(parsed.error);
-  if (parsed.data.saved_amount > parsed.data.target_amount) return { error: t.errors.goalSavedAboveTarget };
+  if (parsed.data.saved_amount > parsed.data.target_amount) return { error: t.errors.goalSavedAboveTarget, field: "saved_amount" };
+  const options = goalOptionsSchema(t.errors).safeParse({
+    auto_save_pct: formData.get("auto_save_pct"),
+    account_id: formData.get("account_id"),
+  });
+  if (!options.success) return invalid(options.error);
 
-  const { error } = await supabase.from("goals").insert({ ...parsed.data, user_id: user.id });
+  const { error } = await supabase.from("goals").insert({ ...parsed.data, ...options.data, user_id: user.id });
   if (error) return { error: goalErrorMessage(error, t.errors) };
   refresh();
   return { notice: t.goals.created };
@@ -62,37 +69,47 @@ export async function updateGoal(_prev: ActionState, formData: FormData): Promis
     target_date: formData.get("target_date"),
   });
   if (!parsed.success) return invalid(parsed.error);
+  const options = goalOptionsSchema(t.errors).safeParse({
+    auto_save_pct: formData.get("auto_save_pct"),
+    account_id: formData.get("account_id"),
+  });
+  if (!options.success) return invalid(options.error);
   const { id, ...fields } = parsed.data;
 
-  const { data, error } = await supabase.from("goals").update(fields).eq("id", id).eq("user_id", user.id).select("id");
+  const { data, error } = await supabase.from("goals").update({ ...fields, ...options.data }).eq("id", id).eq("user_id", user.id).select("id");
   if (error) return { error: goalErrorMessage(error, t.errors) };
   if (!data?.length) return { error: t.errors.goalNotFound };
   refresh();
   return { notice: t.goals.updated };
 }
 
+/**
+ * Mettre de côté sur un objectif : depuis un autre compte que le compte
+ * support = transfert lié (relié à l'objectif) ; sinon simple mise de côté.
+ */
 export async function addToGoal(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, user } = await requireUser();
   const t = await getDict();
-  const id = z.uuid().safeParse(formData.get("id"));
-  const amount = positiveAmount(t.errors).safeParse(formData.get("amount"));
-  if (!id.success) return { error: t.errors.goalNotFound };
-  if (!amount.success) return { error: amount.error.issues[0].message };
+  const result = await moveGoalMoney(supabase, user.id, "in", {
+    goal_id: formData.get("id"),
+    amount: formData.get("amount"),
+    account_id: formData.get("account_id"),
+  }, t);
+  if (!result.error) refresh();
+  return result;
+}
 
-  const { data: goal } = await supabase
-    .from("goals")
-    .select("saved_amount, target_amount, closed_at")
-    .eq("id", id.data)
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (!goal) return { error: t.errors.goalNotFound };
-  if (goal.closed_at) return { error: t.errors.goalClosed };
-
-  const saved = Math.min(Number(goal.target_amount), Number(goal.saved_amount) + amount.data);
-  const { error } = await supabase.from("goals").update({ saved_amount: saved }).eq("id", id.data).eq("user_id", user.id);
-  if (error) return { error: goalErrorMessage(error, t.errors) };
-  refresh();
-  return { notice: t.goals.added };
+/** Retirer d'un objectif (vers un autre compte = transfert lié, sinon simple reprise). */
+export async function withdrawFromGoal(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, user } = await requireUser();
+  const t = await getDict();
+  const result = await moveGoalMoney(supabase, user.id, "out", {
+    goal_id: formData.get("id"),
+    amount: formData.get("amount"),
+    account_id: formData.get("account_id"),
+  }, t);
+  if (!result.error) refresh();
+  return result;
 }
 
 /** Clôturer (après confirmation) ou rouvrir un objectif. */

@@ -124,6 +124,8 @@ export const daretPaySchema = (e: Dict["errors"]) =>
     round_id: z.uuid(e.daretRoundNotFound),
     amount: positiveAmount(e),
     account_id: optionalUuid(e.accountNotFound),
+    /** Cagnotte seulement (lot H) : objectif à alimenter. */
+    goal_id: optionalUuid(e.goalNotFound),
   });
 
 /** Entier saisi (chiffres ٠–٩ acceptés) ; champ absent = non modifié (verrouillé). */
@@ -170,3 +172,35 @@ export const bankSettingsSchema = (e: Dict["errors"]) =>
       message: e.transferSameAccount,
       path: ["cash_account_id"],
     });
+
+// ---------------------------------------------------------------------------
+// Épargne par objectifs et plafonds (lot H)
+// ---------------------------------------------------------------------------
+/** Versement / retrait sur un objectif ; compte vide = sans mouvement. */
+export const goalMoveSchema = (e: Dict["errors"]) =>
+  z.object({
+    goal_id: z.uuid(e.goalNotFound),
+    amount: positiveAmount(e),
+    account_id: optionalUuid(e.accountNotFound),
+  });
+
+/** Pourcentage d'épargne automatique : vide = aucun ; 0 à 50 (chiffres ٠–٩ acceptés). */
+export const autoSavePct = (e: Dict["errors"]) =>
+  z.preprocess(
+    (v) => (v === "" || v == null ? null : typeof v === "string" ? toLatinDigits(v).replace(/\s|%/g, "") : v),
+    z.coerce.number(e.invalidPct).int(e.invalidPct).min(0, e.invalidPct).max(50, e.invalidPct).nullable(),
+  );
+
+/** Options d'épargne d'un objectif (création / modification). */
+export const goalOptionsSchema = (e: Dict["errors"]) =>
+  z.object({
+    auto_save_pct: autoSavePct(e),
+    account_id: z.preprocess((v) => (v === "" || v == null ? null : v), z.uuid(e.accountNotFound).nullable()),
+  });
+
+/** Plafond mensuel d'une catégorie de dépense. */
+export const categoryBudgetSchema = (e: Dict["errors"]) =>
+  z.object({
+    category_id: z.uuid(e.categoryNotFound),
+    monthly_limit: positiveAmount(e),
+  });

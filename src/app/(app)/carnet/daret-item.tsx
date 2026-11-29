@@ -37,6 +37,7 @@ export function DaretItem({
   money,
   formatMonth,
   accountSelect,
+  goals,
 }: {
   d: Daret;
   rounds: DaretRound[];
@@ -47,6 +48,8 @@ export function DaretItem({
   money: (n: number | string) => string;
   formatMonth: (d: string) => string;
   accountSelect: React.ReactNode;
+  /** Objectifs actifs vers lesquels flécher la cagnotte (lot H). */
+  goals: { id: string; name: string }[];
 }) {
   const c = t.carnet;
   const s = daretStatus(d, today);
@@ -61,6 +64,11 @@ export function DaretItem({
       ? fmt(c.notStarted, { month: formatMonth(d.start_month) })
       : fmt(c.round, { current: s.round, total: d.members });
 
+  // Rattrapage (lot H) : tours passés ou en cours pas entièrement payés, non clôturés.
+  const thisMonth = `${today.slice(0, 7)}-01`;
+  const payable = rounds.filter((r) => r.month <= thisMonth && r.contribution_status !== "paid" && !r.closed_at);
+  const late = payable.filter((r) => r.month < thisMonth);
+  const payDefault = current && payable.some((r) => r.id === current.id) ? current : payable[0];
   const curLeft = current ? contributionLeft(current) : 0;
   const curPct = current ? Math.min(100, Math.round((Number(current.contribution_paid) / Number(current.contribution_due)) * 100)) : 0;
   const mineLeft = mine ? potLeft(mine) : 0;
@@ -123,13 +131,34 @@ export function DaretItem({
         ) : s.round < d.my_turn ? (
           <span className="badge">{fmt(c.myTurnOn, { month: formatMonth(s.payoutMonth) })}</span>
         ) : null)}
+        {late.length > 0 && !daretClosed && (
+          <span className="badge gold">{fmt(c.lateRounds, { count: late.length })}</span>
+        )}
         {mine && mine.pot_status === "partial" && (
           <span className="badge gold">{fmt(c.potLeft, { amount: money(mineLeft) })}</span>
         )}
       </div>
 
       <div className="item-actions">
-        {current && curLeft > 0 && (lockReason ? (
+        {payDefault && !daretClosed && (payable.length > 1 || payDefault.id !== current?.id) ? (
+          <ActionForm action={payDaret} className="inline-form">
+            <label className="field-label daret-round-choice">
+              {c.roundChoice}
+              <select name="round_id" defaultValue={payDefault.id}>
+                {payable.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {fmt(c.roundOption, { round: r.round_no, month: formatMonth(r.month), amount: money(contributionLeft(r)) })}
+                    {r.id === current?.id ? ` ${c.currentRound}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <AmountInput name="amount" required defaultValue={amountInput(contributionLeft(payDefault))} aria-label={c.amount} />
+            <FieldError name="amount" />
+            {accountSelect}
+            <button type="submit" className="clay"><IconArrowUp /> {c.payContribution}</button>
+          </ActionForm>
+        ) : current && curLeft > 0 && (lockReason ? (
           <div className="locked-action">
             <button type="button" className="clay" disabled aria-describedby={`lock-${current.id}`}>
               <IconArrowUp /> {c.payContribution}
@@ -161,6 +190,13 @@ export function DaretItem({
               <AmountInput name="amount" required defaultValue={amountInput(mineLeft)} aria-label={c.amount} />
               <FieldError name="amount" />
               {accountSelect}
+              {goals.length > 0 && (
+                <select name="goal_id" aria-label={t.goals.potToGoal} defaultValue="">
+                  <option value="">{t.goals.potToGoal}</option>
+                  {goals.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                </select>
+              )}
+              <FieldError name="goal_id" />
               <button type="submit" className="clay-outline"><IconArrowDown /> {c.receivePot}</button>
             </ActionForm>
           </>
