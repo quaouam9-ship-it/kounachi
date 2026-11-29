@@ -10,7 +10,7 @@ import { parseBankSms, MAX_SMS_LENGTH, type ParsedBankSms } from "./bank-sms-par
 import { toLatinDigits } from "./digits";
 import { transactionErrorMessage } from "./db-errors";
 import { invalid } from "./form-errors";
-import type { Dict } from "./i18n/dict";
+import { DICTS, fmt, type Dict } from "./i18n/dict";
 import { bankSettingsSchema } from "./schemas";
 
 export type BankResult = { error?: string; notice?: string; field?: string; token?: string };
@@ -44,17 +44,49 @@ export function bankErrorMessage(error: { code?: string; message?: string } | nu
 // ---------------------------------------------------------------------------
 // Réception depuis le téléphone (route /api/bank-notifications/ingest)
 // ---------------------------------------------------------------------------
-export type IngestResponse = { status: number; body: { status: string } };
+export type IngestResponse = {
+  status: number;
+  body: { status: string; error?: string; retry_after?: number };
+  headers?: Record<string, string>;
+};
+
+/** IP du client derrière le proxy (1re adresse de X-Forwarded-For) ; seule son empreinte part en base. */
+function clientIp(request: Request) {
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return forwarded || request.headers.get("x-real-ip")?.trim() || "unknown";
+}
+
+/** 429 : message clair en arabe si le téléphone le demande (Accept-Language), sinon en français. */
+function tooManyRequests(request: Request, retryAfter: number): IngestResponse {
+  const lang = /^\s*ar\b/i.test(request.headers.get("accept-language") ?? "") ? "ar" : "fr";
+  const seconds = Math.max(1, Math.ceil(retryAfter));
+  return {
+    status: 429,
+    body: { status: "rate_limited", error: fmt(DICTS[lang].errors.rateLimited, { seconds }), retry_after: seconds },
+    headers: { "Retry-After": String(seconds) },
+  };
+}
 
 /**
  * Corps accepté : texte brut, ou JSON { "text": "…" } / { "sms": "…" }.
  * Réponses : 200 (pending / applied / duplicate_ignored / duplicate),
- * 202 (OTP ignoré, rien enregistré), 401 (jeton), 403 (désactivé), 422 (illisible).
+ * 202 (OTP ignoré, rien enregistré), 401 (jeton), 403 (désactivé), 422 (illisible),
+ * 429 (trop de requêtes, avec Retry-After), 503 (garde indisponible).
  */
 export async function handleIngest(request: Request, anon: SupabaseClient): Promise<IngestResponse> {
   const auth = request.headers.get("authorization") ?? "";
   const token = auth.match(/^Bearer\s+(\S{32,200})$/i)?.[1];
-  if (!token) return { status: 401, body: { status: "unauthorized" } };
+
+  // Limitation de débit AVANT toute lecture du message, avec des empreintes
+  // seulement (jamais le jeton ni l'IP en clair). Ne touche pas bank_notifications.
+  const { data: guard, error: guardError } = await anon.rpc("bank_ingest_guard", {
+    p_token_hash: token ? sha256(token) : null,
+    p_ip_hash: sha256(`ip:${clientIp(request)}`),
+  });
+  if (guardError || !guard) return { status: 503, body: { status: "unavailable" } };
+  const g = guard as { allowed: boolean; token_valid?: boolean; retry_after?: number };
+  if (!g.allowed) return tooManyRequests(request, g.retry_after ?? 60);
+  if (!token || !g.token_valid) return { status: 401, body: { status: "unauthorized" } };
 
   let text = "";
   const raw = (await request.text()).slice(0, MAX_SMS_LENGTH * 4);

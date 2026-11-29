@@ -22,7 +22,7 @@ import {
 } from "../src/lib/bank-sms";
 import { recordDaretPayment, removeDaret, setRoundClosed, updateDaret } from "../src/lib/daret";
 import { localDate } from "../src/lib/format";
-import { DICTS } from "../src/lib/i18n/dict";
+import { DICTS, fmt } from "../src/lib/i18n/dict";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -561,6 +561,67 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
       p_from_account: accs![0].id, p_to_account: accs![1].id, p_amount: 10,
     });
     expect(transfer.error?.message).toContain("transfer_account_not_found");
+  });
+
+  // -------------------------------------------------------------------------
+  // Limitation de débit de la route d'ingestion (garde réelle en base)
+  // -------------------------------------------------------------------------
+  it("route sous charge : 30 requêtes / min acceptées, puis 429 + Retry-After (fr / ar), notifications intactes", async () => {
+    const fr = DICTS.fr;
+    const { data: momAcc } = await mom.client.from("accounts").select("id").limit(1).single();
+    await saveBankSettings(mom.client, mom.id, { enabled: "on", mode: "manual", default_bank_account_id: momAcc!.id }, fr);
+    const { token } = await issueBankToken(mom.client, mom.id, fr);
+    const anon = createClient(url!, anonKey!, opts);
+    const ip = `198.51.100.${20 + Math.floor(Math.random() * 200)}`;
+    const send = (lang = "fr") =>
+      handleIngest(
+        new Request("http://x/api", {
+          method: "POST",
+          body: "Bonjour, votre nouvelle carte est disponible.",
+          headers: { authorization: `Bearer ${token}`, "x-forwarded-for": ip, "accept-language": lang },
+        }),
+        anon,
+      );
+    const count = async () =>
+      (await mom.client.from("bank_notifications").select("*", { count: "exact", head: true })).count;
+    const before = await count();
+
+    const statuses: number[] = [];
+    for (let i = 0; i < 30; i++) statuses.push((await send()).status);
+    expect(statuses.every((s) => s === 422)).toBe(true); // acceptées (message illisible, rien d'enregistré)
+
+    const limited = await send();
+    expect(limited.status).toBe(429);
+    const retryAfter = Number(limited.headers?.["Retry-After"]);
+    expect(retryAfter).toBeGreaterThanOrEqual(1);
+    expect(retryAfter).toBeLessThanOrEqual(60);
+    expect(limited.body).toEqual({ status: "rate_limited", error: fmt(fr.errors.rateLimited, { seconds: retryAfter }), retry_after: retryAfter });
+    const limitedAr = await send("ar");
+    expect(limitedAr.status).toBe(429);
+    expect(limitedAr.body.error).toContain("طلبات كثيرة جداً");
+    expect(await count()).toBe(before);
+  });
+
+  it("mauvais jetons : 10 essais par IP puis 429 ; un bon jeton depuis la même IP n'est pas bloqué", async () => {
+    const anon = createClient(url!, anonKey!, opts);
+    const ip = `192.0.2.${20 + Math.floor(Math.random() * 200)}`;
+    const send = (token: string) =>
+      handleIngest(
+        new Request("http://x/api", {
+          method: "POST",
+          body: "CIH: paiement de 10 EUR chez KIOSQUE",
+          headers: { authorization: `Bearer ${token}`, "x-forwarded-for": ip },
+        }),
+        anon,
+      );
+    for (let i = 0; i < 10; i++) expect((await send(`kn_${randomBytes(32).toString("base64url")}`)).status).toBe(401);
+    const blocked = await send(`kn_${randomBytes(32).toString("base64url")}`);
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers?.["Retry-After"])).toBeLessThanOrEqual(900);
+
+    const { token } = await issueBankToken(me.client, me.id, DICTS.fr);
+    expect((await send(token!)).status).not.toBe(429);
+    await revokeBankToken(me.client, me.id, DICTS.fr);
   });
 
   it("supprimer le compte de maman n'affecte pas mes données", async () => {

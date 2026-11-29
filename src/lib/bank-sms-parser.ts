@@ -44,7 +44,7 @@ const OTP_PATTERNS = [
   /code de confirmation/,
   /code (de )?(securite|validation|verification|activation|d'authentification)/,
   /code secret/,
-  /3d ?secure/,
+  /3d[ -]?secure/,
   /mot de passe (a usage unique|temporaire)/,
   /one[- ]time (password|code)/,
   /كود/,
