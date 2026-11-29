@@ -343,10 +343,14 @@ export default async function DashboardPage() {
                         <span className="tx-avatar" style={{ background: bg, color: fg }} aria-hidden="true">
                           {(cat ?? title).slice(0, 1).toUpperCase()}
                         </span>
-                        <div className="tx-main">
+                        <Link
+                          href={`/add?edit=${tx.id}`}
+                          className="tx-main"
+                          title={t.quickAdd.editHint}
+                        >
                           <strong dir="auto">{title}</strong>
                           <span>{[cat, account?.name ?? t.dashboard.archivedAccount].filter(Boolean).join(" · ")}</span>
-                        </div>
+                        </Link>
                         <span className={`tx-amount ${tx.kind}`}>
                           {formatMoney(tx.amount, account?.currency ?? defaultCurrency, locale, tx.kind === "income" ? "+" : "−")}
                         </span>

@@ -699,3 +699,9 @@ html[dir="rtl"] .account-info strong, html[dir="rtl"] .tx-main strong { text-ali
 .scan-result .badge { justify-self: start; background: var(--surface); color: inherit; }
 .scan-result.conf-medium, .scan-result.conf-low { background: var(--gold-soft); color: var(--gold); }
 .scan-result ul { margin: 0; padding-inline-start: 18px; font-size: 14px; color: var(--text); }
+/* Modification d'une opération */
+.edit-delete { display: grid; margin-top: 10px; }
+.danger-link { color: var(--danger); }
+a.tx-main { color: inherit; text-decoration: none; border-radius: 10px; }
+a.tx-main:hover strong { color: var(--primary); }
+a.tx-main:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 45%, transparent); outline-offset: 2px; }

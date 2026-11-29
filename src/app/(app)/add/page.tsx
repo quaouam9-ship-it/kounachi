@@ -1,25 +1,56 @@
 import Link from "next/link";
+import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { localDate } from "@/lib/format";
 import { categoryName } from "@/lib/i18n/dict";
 import { getDict } from "@/lib/i18n/server";
-import { QuickAddForm } from "./quick-add-form";
+import { QuickAddForm, type Editing } from "./quick-add-form";
 
-export default async function AddPage({ searchParams }: { searchParams: Promise<{ offline?: string }> }) {
+export default async function AddPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ offline?: string; edit?: string }>;
+}) {
   const { supabase, user } = await requireUser();
   const t = await getDict();
-  const { offline } = await searchParams;
+  const { offline, edit } = await searchParams;
   const since = localDate(-90);
 
+  // Mode modification : la transaction doit appartenir à la personne connectée
+  // (RLS + filtre user_id) ; sinon, « introuvable ».
+  let editing: Editing | undefined;
+  if (edit !== undefined) {
+    const id = z.uuid().safeParse(edit);
+    const { data: tx } = id.success
+      ? await supabase
+          .from("transactions")
+          .select("id, kind, amount, occurred_on, description, category_id, account_id")
+          .eq("id", id.data)
+          .eq("user_id", user.id)
+          .maybeSingle()
+      : { data: null };
+    if (!tx) {
+      return (
+        <section className="card empty">
+          <p>{t.errors.transactionNotFound}</p>
+          <Link href="/dashboard" className="btn">{t.nav.dashboard}</Link>
+        </section>
+      );
+    }
+    editing = {
+      id: tx.id,
+      kind: tx.kind as "income" | "expense",
+      amount: Number(tx.amount).toFixed(2).replace(".", ","),
+      date: tx.occurred_on,
+      description: tx.description,
+      category_id: tx.category_id,
+      account_id: tx.account_id,
+    };
+  }
+
   const [{ data: accounts }, { data: categories }, { data: recent }] = await Promise.all([
-    supabase
-      .from("accounts")
-      .select("id, name, currency")
-      .eq("user_id", user.id)
-      .eq("archived", false)
-      .order("created_at"),
-    // Les catégories masquées ne sont plus proposées (elles restent sur les anciennes transactions).
-    supabase.from("categories").select("id, name, kind, key").eq("user_id", user.id).eq("hidden", false),
+    supabase.from("accounts").select("id, name, currency, archived").eq("user_id", user.id).order("created_at"),
+    supabase.from("categories").select("id, name, kind, key, hidden").eq("user_id", user.id),
     supabase
       .from("transactions")
       .select("account_id, category_id")
@@ -29,7 +60,13 @@ export default async function AddPage({ searchParams }: { searchParams: Promise<
       .limit(500),
   ]);
 
-  if (!accounts?.length) {
+  // Comptes archivés et catégories masquées ne sont plus proposés… sauf celui ou
+  // celle de l'opération modifiée, pour pouvoir le garder.
+  const usableAccounts = (accounts ?? [])
+    .filter((a) => !a.archived || a.id === editing?.account_id)
+    .map((a) => ({ id: a.id, name: a.archived ? `${a.name} ${t.quickAdd.archivedTag}` : a.name, currency: a.currency }));
+
+  if (!usableAccounts.length) {
     return (
       <section className="card empty">
         <p>{t.dashboard.createAccountFirst}</p>
@@ -42,16 +79,26 @@ export default async function AddPage({ searchParams }: { searchParams: Promise<
   const usage = new Map<string, number>();
   for (const r of recent ?? []) if (r.category_id) usage.set(r.category_id, (usage.get(r.category_id) ?? 0) + 1);
   const sorted = (categories ?? [])
-    .map((c) => ({ id: c.id, kind: c.kind as "income" | "expense", label: categoryName(t, c.name, c.key), uses: usage.get(c.id) ?? 0 }))
+    .filter((c) => !c.hidden || c.id === editing?.category_id)
+    .map((c) => {
+      const label = categoryName(t, c.name, c.key);
+      return {
+        id: c.id,
+        kind: c.kind as "income" | "expense",
+        label: c.hidden ? `${label} ${t.quickAdd.hiddenTag}` : label,
+        uses: usage.get(c.id) ?? 0,
+      };
+    })
     .sort((a, b) => b.uses - a.uses || a.label.localeCompare(b.label));
 
   return (
     <QuickAddForm
-      accounts={accounts}
+      accounts={usableAccounts}
       categories={sorted}
-      defaultAccountId={recent?.[0]?.account_id ?? accounts[0].id}
+      defaultAccountId={recent?.[0]?.account_id ?? usableAccounts[0].id}
       today={localDate()}
-      processOffline={offline === "1"}
+      processOffline={!editing && offline === "1"}
+      editing={editing}
     />
   );
 }

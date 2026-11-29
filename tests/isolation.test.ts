@@ -168,6 +168,44 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
     expect(error?.message).toContain("account_archived");
   });
 
+  // --- Modification d'une transaction (lot B) ---------------------------------
+  it("je peux modifier ma transaction (montant, note, catégorie)", async () => {
+    const { data: tx } = await me.client.from("transactions").select("id").eq("account_id", myAccountId).limit(1).single();
+    const { data: groceries } = await me.client.from("categories").select("id").eq("key", "groceries").single();
+    const { data, error } = await me.client
+      .from("transactions")
+      .update({ amount: 15.5, description: "corrigé", category_id: groceries!.id })
+      .eq("id", tx!.id)
+      .select("amount, description");
+    expect(error).toBeNull();
+    expect(data).toEqual([{ amount: 15.5, description: "corrigé" }]);
+  });
+
+  it("maman ne peut pas modifier ma transaction, même en connaissant son id", async () => {
+    const { data: tx } = await me.client.from("transactions").select("id").eq("account_id", myAccountId).limit(1).single();
+    const { data } = await mom.client.from("transactions").update({ amount: 1 }).eq("id", tx!.id).select();
+    expect(data).toEqual([]);
+    const { data: mine } = await me.client.from("transactions").select("amount").eq("id", tx!.id).single();
+    expect(mine!.amount).toBe(15.5);
+  });
+
+  it("je ne peux pas déplacer ma transaction vers le compte ou la catégorie de maman", async () => {
+    const { data: tx } = await me.client.from("transactions").select("id").eq("account_id", myAccountId).limit(1).single();
+    const { data: momAccount } = await mom.client
+      .from("accounts").insert({ user_id: mom.id, name: "Compte de maman" }).select("id").single();
+    const { data: momCategory } = await mom.client.from("categories").select("id").eq("key", "groceries").single();
+    const moveAccount = await me.client.from("transactions").update({ account_id: momAccount!.id }).eq("id", tx!.id);
+    expect(moveAccount.error?.code).toBe("23503");
+    const moveCategory = await me.client.from("transactions").update({ category_id: momCategory!.id }).eq("id", tx!.id);
+    expect(moveCategory.error?.code).toBe("23503");
+  });
+
+  it("je ne peux pas changer le propriétaire de ma transaction", async () => {
+    const { data: tx } = await me.client.from("transactions").select("id").eq("account_id", myAccountId).limit(1).single();
+    const { error } = await me.client.from("transactions").update({ user_id: mom.id }).eq("id", tx!.id);
+    expect(error).not.toBeNull();
+  });
+
   it("supprimer le compte de maman n'affecte pas mes données", async () => {
     const { error } = await admin.auth.admin.deleteUser(mom.id);
     expect(error).toBeNull();

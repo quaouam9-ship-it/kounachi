@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
 import type { ActionState } from "@/components/action-form";
 import { requireUser } from "@/lib/auth";
 import { transactionErrorMessage } from "@/lib/db-errors";
@@ -10,9 +12,13 @@ import { transactionSchema } from "@/lib/schemas";
 export type AddState = ActionState & { ok?: boolean; at?: number };
 
 /**
- * Saisie d'une transaction. L'utilisateur vient de la session ; si le compte ou
- * la catégorie appartiennent à quelqu'un d'autre, la clé étrangère composite
- * (id, user_id) fait échouer l'insertion.
+ * Enregistre une transaction : création, ou modification si le formulaire
+ * contient un `id`.
+ * - L'utilisateur vient de la session ; tout user_id envoyé par le navigateur est ignoré.
+ * - Modification : seules les colonnes du formulaire sont écrites (jamais
+ *   user_id, id ou created_at), et uniquement sur SA ligne (RLS + filtre user_id).
+ * - Compte ou catégorie d'un autre : refusé par les clés composites (id, user_id).
+ * - Catégorie d'un autre type, compte archivé : refusés par la base (lot A).
  */
 export async function addTransaction(_prev: AddState, formData: FormData): Promise<AddState> {
   const { supabase, user } = await requireUser();
@@ -26,10 +32,36 @@ export async function addTransaction(_prev: AddState, formData: FormData): Promi
     description: formData.get("description") ?? "",
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const values = { ...parsed.data, category_id: parsed.data.category_id ?? null };
 
-  const { error } = await supabase.from("transactions").insert({ ...parsed.data, user_id: user.id });
-  if (error) return { error: transactionErrorMessage(error, e) };
+  const rawId = formData.get("id");
+  if (rawId) {
+    const id = z.uuid().safeParse(rawId);
+    if (!id.success) return { error: e.transactionNotFound };
+    const { data, error } = await supabase
+      .from("transactions")
+      .update(values)
+      .eq("id", id.data)
+      .eq("user_id", user.id)
+      .select("id");
+    if (error) return { error: transactionErrorMessage(error, e) };
+    if (!data?.length) return { error: e.transactionNotFound };
+  } else {
+    const { error } = await supabase.from("transactions").insert({ ...values, user_id: user.id });
+    if (error) return { error: transactionErrorMessage(error, e) };
+  }
 
   revalidatePath("/dashboard");
   return { ok: true, notice: quickAdd.saved, at: Date.now() };
+}
+
+/** Suppression depuis l'écran de modification (après confirmation), puis retour à l'accueil. */
+export async function removeTransaction(formData: FormData) {
+  const { supabase, user } = await requireUser();
+  const id = z.uuid().safeParse(formData.get("id"));
+  if (id.success) {
+    await supabase.from("transactions").delete().eq("id", id.data).eq("user_id", user.id);
+    revalidatePath("/dashboard");
+  }
+  redirect("/dashboard");
 }

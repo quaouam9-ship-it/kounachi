@@ -8,12 +8,23 @@ import { IconArrowDown, IconArrowUp, IconCamera, IconSparkles } from "@/componen
 import { fmt } from "@/lib/i18n/dict";
 import { compressPhoto } from "@/lib/image";
 import { readPending, removePending, type PendingEntry } from "@/lib/offline-queue";
-import { addTransaction, type AddState } from "./actions";
+import { addTransaction, removeTransaction, type AddState } from "./actions";
 import { scanReceipt, type ScanResult } from "./scan-action";
 
 type Category = { id: string; kind: "income" | "expense"; label: string };
 type Reading = NonNullable<ScanResult["reading"]>;
 const VISIBLE = 6;
+
+/** Opération existante en cours de modification. */
+export type Editing = {
+  id: string;
+  kind: "income" | "expense";
+  amount: string;
+  date: string;
+  description: string;
+  category_id: string | null;
+  account_id: string;
+};
 
 export function QuickAddForm({
   accounts,
@@ -21,19 +32,21 @@ export function QuickAddForm({
   defaultAccountId,
   today,
   processOffline,
+  editing,
 }: {
   accounts: { id: string; name: string; currency: string }[];
   categories: Category[];
   defaultAccountId: string;
   today: string;
   processOffline: boolean;
+  editing?: Editing;
 }) {
   const { t } = useI18n();
   const router = useRouter();
   const [state, action, pending] = useActionState(addTransaction, {} as AddState);
   const [queue, setQueue] = useState<PendingEntry[]>([]);
   const current = processOffline ? queue[0] : undefined;
-  const [kind, setKind] = useState<"income" | "expense">("expense");
+  const [kind, setKind] = useState<"income" | "expense">(editing?.kind ?? "expense");
   const [showAll, setShowAll] = useState(false);
 
   // Lecture d'une photo par l'IA.
@@ -62,7 +75,7 @@ export function QuickAddForm({
       setQueue(rest);
       if (rest.length) return;
     }
-    router.push("/dashboard?added=1");
+    router.push(editing ? "/dashboard" : "/dashboard?added=1");
     router.refresh();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.at]);
@@ -93,12 +106,14 @@ export function QuickAddForm({
     }
   }
 
-  // Valeurs pré-remplies : photo lue par l'IA, sinon saisie faite hors connexion.
-  const prefill = reading
-    ? { amount: reading.amount, date: reading.date, description: reading.description }
-    : { amount: current?.amount ?? "", date: current?.date ?? today, description: current?.description ?? "" };
-  const accountId = reading?.account_id ?? defaultAccountId;
-  const categoryId = reading?.category_id ?? null;
+  // Valeurs pré-remplies : opération modifiée, photo lue, ou saisie faite hors connexion.
+  const prefill = editing
+    ? { amount: editing.amount, date: editing.date, description: editing.description }
+    : reading
+      ? { amount: reading.amount, date: reading.date, description: reading.description }
+      : { amount: current?.amount ?? "", date: current?.date ?? today, description: current?.description ?? "" };
+  const accountId = editing?.account_id ?? reading?.account_id ?? defaultAccountId;
+  const categoryId = editing?.category_id ?? reading?.category_id ?? null;
 
   const forKind = categories.filter((c) => c.kind === kind);
   let shown = showAll ? forKind : forKind.slice(0, VISIBLE);
@@ -110,7 +125,7 @@ export function QuickAddForm({
 
   return (
     <section className="card quick-add">
-      <h1 className="quick-title">{t.quickAdd.title}</h1>
+      <h1 className="quick-title">{editing ? t.quickAdd.editTitle : t.quickAdd.title}</h1>
 
       {current && !reading && (
         <div className="notice" style={{ marginBottom: 14, display: "grid", gap: 4 }}>
@@ -119,7 +134,7 @@ export function QuickAddForm({
         </div>
       )}
 
-      {!current && (
+      {!current && !editing && (
         <div className="scan-box">
           <input
             ref={fileInput}
@@ -161,7 +176,8 @@ export function QuickAddForm({
         </div>
       )}
 
-      <form action={action} className="stack" key={reading?.key ?? current?.id ?? "new"}>
+      <form action={action} className="stack" key={editing?.id ?? reading?.key ?? current?.id ?? "new"}>
+        {editing && <input type="hidden" name="id" value={editing.id} />}
         <div className="segmented" role="radiogroup" aria-label={t.dashboard.type}>
           <input
             type="radio" id="qa-expense" name="kind" value="expense"
@@ -185,7 +201,7 @@ export function QuickAddForm({
           defaultValue={prefill.amount}
           pattern="[0-9]+([.,][0-9]{1,2})?"
           required
-          autoFocus={!reading}
+          autoFocus={!reading && !editing}
         />
 
         <fieldset className="chips" aria-label={t.dashboard.category}>
@@ -235,7 +251,7 @@ export function QuickAddForm({
 
         {state.error && <p className="error" role="alert">{state.error}</p>}
         <button type="submit" className="btn-block big-btn" disabled={pending || scanning}>
-          {current ? t.quickAdd.validatePending : t.common.save}
+          {editing ? t.quickAdd.saveChanges : current ? t.quickAdd.validatePending : t.common.save}
         </button>
         {current && (
           <ConfirmButton
@@ -252,6 +268,21 @@ export function QuickAddForm({
           </ConfirmButton>
         )}
       </form>
+
+      {editing && (
+        <form action={removeTransaction} className="edit-delete">
+          <input type="hidden" name="id" value={editing.id} />
+          <ConfirmButton
+            className="link-btn danger-link"
+            message={fmt(t.confirm.transaction, {
+              name: editing.description || (editing.kind === "income" ? t.dashboard.income : t.dashboard.expense),
+              amount: `${editing.amount} ${accounts.find((a) => a.id === editing.account_id)?.currency ?? ""}`.trim(),
+            })}
+          >
+            {t.common.delete}
+          </ConfirmButton>
+        </form>
+      )}
     </section>
   );
 }

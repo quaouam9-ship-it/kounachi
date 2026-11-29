@@ -225,6 +225,11 @@ export const fr = {
     pendingHint: "Choisissez le compte et la catégorie, puis enregistrez.",
     skipPending: "Ignorer cette saisie",
     validatePending: "Valider",
+    editTitle: "Modifier l'opération",
+    saveChanges: "Enregistrer les modifications",
+    archivedTag: "(archivé)",
+    hiddenTag: "(masquée)",
+    editHint: "Modifier",
   },
   goals: {
     title: "Objectifs d'épargne",
@@ -635,6 +640,11 @@ export const ar: Dict = {
     pendingHint: "اختر الحساب والفئة ثم احفظ.",
     skipPending: "تجاهل هذه العملية",
     validatePending: "تأكيد",
+    editTitle: "تعديل العملية",
+    saveChanges: "حفظ التعديلات",
+    archivedTag: "(مؤرشف)",
+    hiddenTag: "(مخفية)",
+    editHint: "تعديل",
   },
   goals: {
     title: "أهداف الادخار",
