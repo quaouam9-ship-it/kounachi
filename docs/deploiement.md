@@ -66,10 +66,8 @@ rien (transaction en lecture seule, annulée). Tout doit être **OK** :
   local ne s'applique pas au projet hébergé). Liens attendus :
   `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/account/password`
   (et `type=recovery` pour la réinitialisation).
-- **Database → Backups** : vérifier qu'une sauvegarde automatique existe. Le plan
-  gratuit n'en propose pas de restaurable : passer au plan Pro (sauvegardes
-  quotidiennes, PITR en option) ou planifier un `pg_dump` régulier
-  (`npx supabase db dump --data-only -f sauvegarde.sql`).
+- **Database → Backups** : le plan gratuit n'a pas de sauvegarde restaurable.
+  Voir la section 5 (script `scripts/backup-prod.ps1`), ou passer au plan Pro.
 - **Données** : la production part vide. Ne jamais y importer la base locale
   (comptes `demo@test.local`, jetons de développement, `.env.demo.local`).
 
@@ -102,7 +100,8 @@ autre site).
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | navigateur + serveur | clé **anon / publishable** du projet de production |
 | `NEXT_PUBLIC_SITE_URL` | serveur | `https://kounachi.vercel.app` — **obligatoire** : sans elle, la production refuse d'envoyer un lien de réinitialisation plutôt que de pointer vers localhost (à défaut, le domaine de production Vercel est utilisé) |
 | `SUPABASE_SERVICE_ROLE_KEY` | **serveur uniquement** | clé service_role (suppression de son propre compte). Jamais préfixée `NEXT_PUBLIC_` |
-| `ANTHROPIC_API_KEY` | **serveur uniquement** | assistant IA (facultatif : sans elle, l'assistant affiche une erreur claire) |
+| `GEMINI_API_KEY` | **serveur uniquement** | assistant IA gratuit (Google AI Studio → *Get API key*). Prioritaire sur Claude. ⚠️ Offre gratuite : Google peut utiliser les messages, donc les données financières envoyées, pour améliorer ses produits. Quota gratuit limité par jour |
+| `ANTHROPIC_API_KEY` | **serveur uniquement** | assistant IA Claude (payant), utilisé si `GEMINI_API_KEY` est absente. Sans aucune des deux, l'assistant affiche une erreur claire |
 
 Vérifications :
 
@@ -161,3 +160,64 @@ d'écrit** dans `bank_notifications`.
 4. Vercel → **Logs** : aucune erreur « Variable d'environnement manquante ».
 5. Relancer `prod_audit.sql` : tout **OK**, et le compteur « Comptes utilisateurs »
    correspond aux invitations envoyées.
+
+---
+
+## 5. Sauvegardes (plan gratuit)
+
+Le plan gratuit de Supabase ne garde aucune sauvegarde restaurable : le script
+[`scripts/backup-prod.ps1`](../scripts/backup-prod.ps1) en fait une sur ce PC.
+Il faut **Docker Desktop démarré** (la CLI exécute `pg_dump` dans un conteneur).
+
+### 5.1 Mise en place (une fois)
+
+Le mot de passe de la base se trouve (ou se réinitialise) dans Supabase →
+**Database → Settings → Database password**. L'application ne s'en sert pas :
+le réinitialiser ne coupe rien.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/backup-prod.ps1 -Setup
+```
+
+Le mot de passe est chiffré par Windows (DPAPI) dans `%LOCALAPPDATA%\Kounachi` :
+seul **cet utilisateur Windows sur ce PC** peut le relire. Jamais dans Git.
+
+### 5.2 Sauvegarder
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/backup-prod.ps1
+```
+
+Résultat : `Documents\Kounachi-sauvegardes\kounachi_production_AAAA-MM-JJ_HHMM.zip`
+(`schema.sql`, `data.sql`, `LISEZMOI.txt` avec le nombre de lignes par table) et une
+ligne dans `journal.txt`. Les 12 plus récentes sont gardées. Le script vérifie que
+les tables essentielles (comptes, double authentification, opérations, prêts) sont
+présentes. Sont exclus : sessions, jetons temporaires, journaux d'authentification,
+compteurs de débit.
+
+> Les sauvegardes contiennent des données personnelles et financières et les
+> empreintes des mots de passe : ne pas les partager ni les déposer dans un
+> dossier synchronisé public. `-Local` fait un essai sur la base locale.
+
+Planification hebdomadaire (Planificateur de tâches Windows, tâche « Kounachi -
+sauvegarde ») : si le PC est éteint à l'heure prévue, la sauvegarde se fait au
+prochain démarrage ; vérifier `journal.txt` de temps en temps (une ligne `ÉCHEC`
+signale le plus souvent que Docker Desktop n'était pas lancé).
+
+### 5.3 Restaurer (testé : mêmes lignes, mêmes totaux)
+
+1. Base vide avec la structure : nouveau projet Supabase (ou projet réinitialisé),
+   puis `supabase/deploy/production_setup.sql` dans le SQL Editor (section 1.1).
+2. Dézipper la sauvegarde, puis, depuis ce dossier (adresse « Session pooler » de
+   **Connect**, avec le mot de passe de la base) :
+
+   ```powershell
+   docker run --rm -i -v "${PWD}:/b" postgres:17 psql "postgresql://postgres.<ref>:<mot-de-passe>@aws-0-eu-west-1.pooler.supabase.com:5432/postgres" --single-transaction -v ON_ERROR_STOP=1 -c "truncate private.default_category_keys" -f /b/data.sql
+   ```
+
+   Tout ou rien (une seule transaction). Les déclencheurs sont suspendus pendant
+   la restauration (`session_replication_role = replica`, en tête de `data.sql`) :
+   soldes, montants épargnés et remboursés reviennent tels qu'ils étaient.
+3. Nouveau projet : refaire les réglages des sections 1.3 et 2 et mettre à jour les
+   variables Vercel (URL et clés changent), puis relancer `prod_audit.sql`.
+   Chacun garde son mot de passe et sa double authentification.
