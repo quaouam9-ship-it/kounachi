@@ -669,3 +669,33 @@ html[dir="rtl"] .account-info strong, html[dir="rtl"] .tx-main strong { text-ali
 .confirm-body h2 { margin: 6px 0 0; font-size: 19px; }
 .confirm-body p { margin: 0; }
 .confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin-top: 12px; }
+/* ------------------------------------------------------------------ */
+/* Photo du ticket lue par l'IA                                        */
+/* ------------------------------------------------------------------ */
+.scan-box { display: grid; gap: 10px; margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px dashed var(--border); }
+.scan-btn {
+  width: 100%; justify-content: flex-start; gap: 14px; padding: 14px 16px; text-align: start;
+  background: linear-gradient(135deg, var(--ai-soft), var(--primary-soft)); color: var(--text);
+  border: 1.5px dashed color-mix(in srgb, var(--ai) 45%, transparent); box-shadow: none; border-radius: 18px;
+}
+.scan-btn:hover { border-color: var(--ai); filter: none; }
+.scan-icon {
+  width: 48px; height: 48px; border-radius: 15px; display: grid; place-items: center; flex: none; color: #fff;
+  background: linear-gradient(135deg, #a855f7, #6d28d9 55%, #4f46e5); box-shadow: 0 8px 18px -8px rgba(124, 58, 237, .8);
+}
+.scan-icon svg { width: 24px; height: 24px; }
+.scan-thumb { width: 48px; height: 48px; border-radius: 12px; object-fit: cover; flex: none; border: 1px solid var(--border); }
+.scan-text { display: grid; gap: 2px; flex: 1; }
+.scan-text strong { font-size: 16px; }
+.scan-text span { font-size: 13px; font-weight: 500; color: var(--muted); }
+.spinner {
+  width: 22px; height: 22px; border-radius: 50%; flex: none;
+  border: 3px solid var(--ai-soft); border-top-color: var(--ai); animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.scan-result { display: grid; gap: 6px; padding: 12px 14px; border-radius: 14px; background: var(--income-soft); color: var(--income); }
+.scan-result strong { display: flex; align-items: center; gap: 6px; }
+.scan-result strong svg { width: 16px; height: 16px; }
+.scan-result .badge { justify-self: start; background: var(--surface); color: inherit; }
+.scan-result.conf-medium, .scan-result.conf-low { background: var(--gold-soft); color: var(--gold); }
+.scan-result ul { margin: 0; padding-inline-start: 18px; font-size: 14px; color: var(--text); }

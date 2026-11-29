@@ -1,0 +1,10 @@
+[
+  { "file": "receipt-1.jpg", "label": "Supermarché, espèces, avec rendu", "is_document": true, "kind": "expense", "total": 70.60, "currency": "MAD", "date": "2026-11-27", "category": "Courses & hanout", "payment_method": "cash" },
+  { "file": "receipt-2.jpg", "label": "Café, carte bancaire", "is_document": true, "kind": "expense", "total": 47.00, "currency": "MAD", "date": "2026-11-25", "category": "Loisirs & sorties", "payment_method": "card" },
+  { "file": "receipt-3.jpg", "label": "Pharmacie, espèces", "is_document": true, "kind": "expense", "total": 52.30, "currency": "MAD", "date": "2026-11-20", "category": "Santé & pharmacie", "payment_method": "cash" },
+  { "file": "receipt-4.jpg", "label": "Facture électricité (HT, TVA, TTC)", "is_document": true, "kind": "expense", "total": 386.45, "currency": "MAD", "date": "2026-11-05", "category": "Eau & électricité", "payment_method": null },
+  { "file": "receipt-5.jpg", "label": "Avis de crédit : salaire reçu", "is_document": true, "kind": "income", "total": 8500.00, "currency": "MAD", "date": "2026-11-25", "category": "Salaire", "payment_method": "transfer" },
+  { "file": "receipt-6.jpg", "label": "Ticket en arabe (محلبة)", "is_document": true, "kind": "expense", "total": 36.00, "currency": "MAD", "date": "2026-11-28", "category": "Courses & hanout", "payment_method": null },
+  { "file": "receipt-7.jpg", "label": "Station-service, photo penchée et floue", "is_document": true, "kind": "expense", "total": 540.14, "currency": "MAD", "date": "2026-11-22", "category": "Transport & carburant", "payment_method": "card" },
+  { "file": "receipt-8.jpg", "label": "Liste de courses sans prix (ne doit rien inventer)", "is_document": false, "kind": null, "total": null, "currency": null, "date": null, "category": null, "payment_method": null }
+]

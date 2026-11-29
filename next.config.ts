@@ -11,6 +11,10 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   outputFileTracingRoot: process.cwd(),
+  // Photos de tickets : réduites dans le navigateur (≈ 300 Ko), plafond large par sécurité.
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
+  // Lecture des tickets (OCR) : chargés depuis node_modules, pas empaquetés.
+  serverExternalPackages: ["tesseract.js", "sharp"],
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

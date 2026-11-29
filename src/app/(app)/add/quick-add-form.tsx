@@ -1,15 +1,18 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { ConfirmButton } from "@/components/confirm-button";
 import { useI18n } from "@/components/i18n-provider";
-import { IconArrowDown, IconArrowUp } from "@/components/icons";
+import { IconArrowDown, IconArrowUp, IconCamera, IconSparkles } from "@/components/icons";
 import { fmt } from "@/lib/i18n/dict";
+import { compressPhoto } from "@/lib/image";
 import { readPending, removePending, type PendingEntry } from "@/lib/offline-queue";
 import { addTransaction, type AddState } from "./actions";
+import { scanReceipt, type ScanResult } from "./scan-action";
 
 type Category = { id: string; kind: "income" | "expense"; label: string };
+type Reading = NonNullable<ScanResult["reading"]>;
 const VISIBLE = 6;
 
 export function QuickAddForm({
@@ -33,6 +36,13 @@ export function QuickAddForm({
   const [kind, setKind] = useState<"income" | "expense">("expense");
   const [showAll, setShowAll] = useState(false);
 
+  // Lecture d'une photo par l'IA.
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState<string>();
+  const [reading, setReading] = useState<(Reading & { key: number }) | null>(null);
+  const [preview, setPreview] = useState<string>();
+
   useEffect(() => {
     if (processOffline) setQueue(readPending());
   }, [processOffline]);
@@ -40,6 +50,8 @@ export function QuickAddForm({
   useEffect(() => {
     if (current) setKind(current.kind);
   }, [current]);
+
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
 
   // Après un enregistrement réussi : saisie hors connexion suivante, ou retour à l'accueil.
   useEffect(() => {
@@ -55,21 +67,101 @@ export function QuickAddForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.at]);
 
+  async function onPhoto(file: File | undefined) {
+    if (!file) return;
+    setScanError(undefined);
+    setReading(null);
+    setScanning(true);
+    try {
+      const photo = await compressPhoto(file);
+      setPreview(URL.createObjectURL(photo));
+      const data = new FormData();
+      data.append("photo", photo);
+      const result = await scanReceipt(data);
+      if (result.error || !result.reading) {
+        setScanError(result.error ?? t.receipt.unreadable);
+      } else {
+        setKind(result.reading.kind);
+        setShowAll(false);
+        setReading({ ...result.reading, key: Date.now() });
+      }
+    } catch {
+      setScanError(t.assistant.errorService);
+    } finally {
+      setScanning(false);
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  }
+
+  // Valeurs pré-remplies : photo lue par l'IA, sinon saisie faite hors connexion.
+  const prefill = reading
+    ? { amount: reading.amount, date: reading.date, description: reading.description }
+    : { amount: current?.amount ?? "", date: current?.date ?? today, description: current?.description ?? "" };
+  const accountId = reading?.account_id ?? defaultAccountId;
+  const categoryId = reading?.category_id ?? null;
+
   const forKind = categories.filter((c) => c.kind === kind);
-  const shown = showAll ? forKind : forKind.slice(0, VISIBLE);
+  let shown = showAll ? forKind : forKind.slice(0, VISIBLE);
+  // La catégorie proposée par l'IA est toujours visible.
+  if (categoryId && !shown.some((c) => c.id === categoryId)) {
+    const picked = forKind.find((c) => c.id === categoryId);
+    if (picked) shown = [picked, ...shown];
+  }
 
   return (
     <section className="card quick-add">
       <h1 className="quick-title">{t.quickAdd.title}</h1>
 
-      {current && (
+      {current && !reading && (
         <div className="notice" style={{ marginBottom: 14, display: "grid", gap: 4 }}>
           <strong>{fmt(t.quickAdd.pendingBanner, { count: queue.length })}</strong>
           <span>{t.quickAdd.pendingHint}</span>
         </div>
       )}
 
-      <form action={action} className="stack" key={current?.id ?? "new"}>
+      {!current && (
+        <div className="scan-box">
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            onChange={(e) => onPhoto(e.target.files?.[0])}
+          />
+          <button
+            type="button"
+            className="scan-btn"
+            disabled={scanning}
+            onClick={() => fileInput.current?.click()}
+          >
+            {preview ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={preview} alt="" className="scan-thumb" />
+            ) : (
+              <span className="scan-icon"><IconCamera /></span>
+            )}
+            <span className="scan-text">
+              <strong>{scanning ? t.receipt.reading : preview ? t.receipt.retake : t.receipt.takePhoto}</strong>
+              <span>{scanning ? "" : t.receipt.hint}</span>
+            </span>
+            {scanning && <span className="spinner" aria-hidden="true" />}
+          </button>
+          {scanError && <p className="error" role="alert">{scanError}</p>}
+          {reading && (
+            <div className={`scan-result conf-${reading.confidence}`} role="status">
+              <strong><IconSparkles /> {t.receipt.done}</strong>
+              <span className="badge">{t.receipt[`confidence_${reading.confidence}`]}</span>
+              {reading.warnings.length > 0 && (
+                <ul>{reading.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
+              )}
+            </div>
+          )}
+          <p className="muted small" style={{ margin: 0 }}>{t.receipt.privacy}</p>
+        </div>
+      )}
+
+      <form action={action} className="stack" key={reading?.key ?? current?.id ?? "new"}>
         <div className="segmented" role="radiogroup" aria-label={t.dashboard.type}>
           <input
             type="radio" id="qa-expense" name="kind" value="expense"
@@ -90,17 +182,17 @@ export function QuickAddForm({
           autoComplete="off"
           placeholder="0,00"
           aria-label={t.dashboard.amount}
-          defaultValue={current?.amount ?? ""}
+          defaultValue={prefill.amount}
           pattern="[0-9]+([.,][0-9]{1,2})?"
           required
-          autoFocus
+          autoFocus={!reading}
         />
 
         <fieldset className="chips" aria-label={t.dashboard.category}>
           <legend className="field-label">{t.dashboard.category}</legend>
           {shown.map((c) => (
             <span key={c.id}>
-              <input type="radio" id={`cat-${c.id}`} name="category_id" value={c.id} />
+              <input type="radio" id={`cat-${c.id}`} name="category_id" value={c.id} defaultChecked={c.id === categoryId} />
               <label htmlFor={`cat-${c.id}`}>{c.label}</label>
             </span>
           ))}
@@ -108,7 +200,7 @@ export function QuickAddForm({
             <input type="radio" id="cat-none" name="category_id" value="" />
             <label htmlFor="cat-none">{t.quickAdd.noCategory}</label>
           </span>
-          {!showAll && forKind.length > VISIBLE && (
+          {!showAll && forKind.length > shown.length && (
             <button type="button" className="ghost" onClick={() => setShowAll(true)}>
               {t.quickAdd.allCategories} ({forKind.length})
             </button>
@@ -118,7 +210,7 @@ export function QuickAddForm({
         <div className="row-2">
           <label>
             {t.dashboard.account}
-            <select name="account_id" defaultValue={defaultAccountId} required>
+            <select name="account_id" defaultValue={accountId} required>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>
               ))}
@@ -126,7 +218,7 @@ export function QuickAddForm({
           </label>
           <label>
             {t.dashboard.date}
-            <input name="occurred_on" type="date" defaultValue={current?.date ?? today} required />
+            <input name="occurred_on" type="date" defaultValue={prefill.date} required />
           </label>
         </div>
 
@@ -137,12 +229,12 @@ export function QuickAddForm({
             maxLength={200}
             dir="auto"
             placeholder={t.dashboard.descriptionPlaceholder}
-            defaultValue={current?.description ?? ""}
+            defaultValue={prefill.description}
           />
         </label>
 
         {state.error && <p className="error" role="alert">{state.error}</p>}
-        <button type="submit" className="btn-block big-btn" disabled={pending}>
+        <button type="submit" className="btn-block big-btn" disabled={pending || scanning}>
           {current ? t.quickAdd.validatePending : t.common.save}
         </button>
         {current && (

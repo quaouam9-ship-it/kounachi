@@ -44,6 +44,11 @@ Fichiers clés :
 - **Objectifs saisonniers** (`/goals`) : Aïd al-Adha, Ramadan (dates hégiriennes), rentrée, été ;
   montant à mettre de côté chaque mois.
 - **Carnet** (`/carnet`) : suivi de daret (tour, cotisation, cagnotte) et dettes / crédits.
+- **Photo du ticket** (bouton en haut de `/add`) : lecture gratuite sur le serveur (Tesseract +
+  règles marocaines : TOTAL / NET A PAYER / المجموع, dates JJ/MM/AAAA, montants « 8 500,00 »),
+  contrôles de cohérence (somme des articles, HT + TVA), formulaire pré-rempli à valider.
+  La photo n'est ni stockée ni envoyée à l'extérieur. Test réel : `npm run test:receipts`
+  (8 tickets de `tests/fixtures/receipts`, réponses attendues dans `expected.json`).
 - **Rappels doux** sur l'accueil, désactivables dans les paramètres.
 - **Hors connexion** : `/offline` (page publique sans donnée privée, mise en cache par
   `public/sw.js`). Les saisies restent sur l'appareil puis sont validées une fois connecté ;

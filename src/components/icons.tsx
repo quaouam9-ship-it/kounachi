@@ -75,6 +75,12 @@ export const IconCircleUsers = (p: P) => (
     <path d="M9.5 6.5 6.5 14M14.5 6.5l3 7.5M7 17.5h10" />
   </Svg>
 );
+export const IconCamera = (p: P) => (
+  <Svg {...p}>
+    <path d="M14.5 4h-5L7.5 6.5H4a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8.5a2 2 0 0 0-2-2h-3.5z" />
+    <circle cx="12" cy="13" r="3.5" />
+  </Svg>
+);
 export const IconMoon = (p: P) => (
   <Svg {...p}><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></Svg>
 );
