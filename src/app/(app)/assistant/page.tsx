@@ -56,9 +56,14 @@ export default async function AssistantPage({
           <ul className="conv-list">
             {conversations.map((conv) => (
               <li key={conv.id}>
-                <Link href={`/assistant?c=${conv.id}`} aria-current={conv.id === current ? "page" : undefined} dir="auto">
+                <Link
+                  href={`/assistant?c=${conv.id}`}
+                  aria-current={conv.id === current ? "page" : undefined}
+                  dir="auto"
+                  title={conv.title}
+                >
                   <IconChat className="conv-icon" />
-                  {conv.title}
+                  <span className="conv-title">{conv.title}</span>
                 </Link>
               </li>
             ))}

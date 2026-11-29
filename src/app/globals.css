@@ -531,12 +531,18 @@ td.num, th.num { text-align: end; white-space: nowrap; }
 @media (min-width: 860px) { .chat-layout { grid-template-columns: 260px 1fr; } }
 .chat-layout > .card { margin-bottom: 0; }
 
-.conv-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 2px; }
+/* minmax(0, 1fr) + min-width: 0 : un titre long ne peut plus élargir la liste
+   au-delà de la carte ; il est coupé avec « … » (aussi en arabe, côté gauche). */
+.conv-list {
+  list-style: none; margin: 10px 0 0; padding: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px;
+}
+.conv-list li { min-width: 0; }
 .conv-list a {
   display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 10px;
-  text-decoration: none; color: var(--text); font-size: 14px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-decoration: none; color: var(--text); font-size: 14px; min-width: 0;
 }
+.conv-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .conv-list a:hover { background: var(--surface-2); }
 .conv-list a[aria-current="page"] { background: var(--ai-soft); color: var(--ai); font-weight: 650; }
 .new-conv { width: 100%; justify-content: center; }
