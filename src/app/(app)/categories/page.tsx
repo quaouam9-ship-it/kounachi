@@ -1,0 +1,116 @@
+import { ActionForm } from "@/components/action-form";
+import { IconArrowDown, IconArrowUp, IconEdit, IconPlus, IconRestore } from "@/components/icons";
+import { requireUser } from "@/lib/auth";
+import { isRenamedDefault } from "@/lib/categories";
+import { categoryName, fmt, type Dict } from "@/lib/i18n/dict";
+import { getDict } from "@/lib/i18n/server";
+import { createCategory, renameCategory, restoreCategoryName, setCategoryHidden } from "./actions";
+
+type Category = { id: string; name: string; kind: "income" | "expense"; key: string | null; hidden: boolean };
+
+function CategoryRow({ c, t, uses }: { c: Category; t: Dict; uses: number }) {
+  const label = categoryName(t, c.name, c.key);
+  return (
+    <article className={`item category-item ${c.hidden ? "item-archived" : ""}`}>
+      <div className="category-line">
+        <div className="category-info">
+          <strong dir="auto">{label}</strong>
+          <span className="muted">
+            {fmt(t.categoriesPage.uses, { count: uses })}
+            {c.key && <> · <span className="badge">{t.categoriesPage.defaultBadge}</span></>}
+            {c.hidden && <> · {t.quickAdd.hiddenTag}</>}
+          </span>
+        </div>
+        <ActionForm action={setCategoryHidden} className="inline-actions">
+          <input type="hidden" name="id" value={c.id} />
+          <input type="hidden" name="hidden" value={c.hidden ? "false" : "true"} />
+          <button type="submit" className="secondary">{c.hidden ? t.categoriesPage.show : t.categoriesPage.hide}</button>
+        </ActionForm>
+      </div>
+      <div className="category-actions">
+        <details className="reveal category-rename">
+          <summary><IconEdit /> {t.categoriesPage.rename}</summary>
+          <ActionForm action={renameCategory}>
+            <input type="hidden" name="id" value={c.id} />
+            <input type="hidden" name="shown_label" value={label} />
+            <label>
+              {t.goals.name}
+              <input name="name" required maxLength={60} dir="auto" defaultValue={label} />
+            </label>
+            <button type="submit">{t.common.save}</button>
+          </ActionForm>
+        </details>
+        {isRenamedDefault(c) && (
+          <ActionForm action={restoreCategoryName} className="inline-actions">
+            <input type="hidden" name="id" value={c.id} />
+            <button type="submit" className="ghost"><IconRestore /> {t.categoriesPage.restore}</button>
+          </ActionForm>
+        )}
+      </div>
+    </article>
+  );
+}
+
+export default async function CategoriesPage() {
+  const { supabase, user } = await requireUser();
+  const t = await getDict();
+
+  const [{ data: categories }, { data: transactions }] = await Promise.all([
+    supabase.from("categories").select("id, name, kind, key, hidden").eq("user_id", user.id),
+    supabase.from("transactions").select("category_id").eq("user_id", user.id).not("category_id", "is", null),
+  ]);
+
+  const uses = new Map<string, number>();
+  for (const tx of transactions ?? []) uses.set(tx.category_id!, (uses.get(tx.category_id!) ?? 0) + 1);
+
+  // Visibles d'abord (les plus utilisées en premier), masquées en bas.
+  const sort = (list: Category[]) =>
+    [...list].sort(
+      (a, b) =>
+        Number(a.hidden) - Number(b.hidden) ||
+        (uses.get(b.id) ?? 0) - (uses.get(a.id) ?? 0) ||
+        categoryName(t, a.name, a.key).localeCompare(categoryName(t, b.name, b.key)),
+    );
+  const all = (categories ?? []) as Category[];
+
+  const lists = [
+    { kind: "expense" as const, title: t.categoriesPage.expenses, Icon: IconArrowUp, tone: "expense" },
+    { kind: "income" as const, title: t.categoriesPage.incomes, Icon: IconArrowDown, tone: "income" },
+  ];
+
+  return (
+    <>
+      <div className="page-head">
+        <h1>{t.categoriesPage.title}</h1>
+        <p>{t.categoriesPage.subtitle}</p>
+      </div>
+      <div className="grid">
+        {lists.map(({ kind, title, Icon, tone }) => {
+          const items = sort(all.filter((c) => c.kind === kind));
+          return (
+            <section className="card" key={kind}>
+              <div className="card-head">
+                <h2><span className={`chip-icon ${tone}`}><Icon /></span>{title}</h2>
+                <span className="badge">{items.filter((c) => !c.hidden).length}</span>
+              </div>
+              <div className="item-list">
+                {items.map((c) => <CategoryRow key={c.id} c={c} t={t} uses={uses.get(c.id) ?? 0} />)}
+              </div>
+              <details className="reveal">
+                <summary><IconPlus /> {t.categoriesPage.newCategory}</summary>
+                <ActionForm action={createCategory}>
+                  <input type="hidden" name="kind" value={kind} />
+                  <label>
+                    {t.goals.name}
+                    <input name="name" required maxLength={60} dir="auto" placeholder={t.categoriesPage.namePlaceholder} />
+                  </label>
+                  <button type="submit"><IconPlus /> {t.categoriesPage.create}</button>
+                </ActionForm>
+              </details>
+            </section>
+          );
+        })}
+      </div>
+    </>
+  );
+}

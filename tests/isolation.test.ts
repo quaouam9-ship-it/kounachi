@@ -11,6 +11,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DEFAULT_CATEGORY_NAMES } from "../src/lib/categories";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -247,12 +248,61 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
     await me.client.from("accounts").update({ archived: false }).eq("id", myAccountId);
   });
 
+  // --- Catégories : créer, renommer, masquer (lot D) ----------------------------
+  it("chaque catégorie par défaut d'un nouvel utilisateur porte le nom attendu pour sa clé", async () => {
+    const { data } = await mom.client.from("categories").select("key, name").not("key", "is", null);
+    expect(data!.length).toBe(21);
+    for (const c of data!) expect(DEFAULT_CATEGORY_NAMES[c.key!]?.[0]).toBe(c.name);
+  });
+
+  it("je crée, renomme, masque et réaffiche ma catégorie", async () => {
+    const created = await me.client
+      .from("categories").insert({ user_id: me.id, name: "Cadeaux", kind: "expense" }).select("id").single();
+    expect(created.error).toBeNull();
+    const id = created.data!.id;
+    const renamed = await me.client.from("categories").update({ name: "Cadeaux & fêtes" }).eq("id", id).select("name");
+    expect(renamed.data).toEqual([{ name: "Cadeaux & fêtes" }]);
+    const hidden = await me.client.from("categories").update({ hidden: true }).eq("id", id).select("hidden");
+    expect(hidden.data).toEqual([{ hidden: true }]);
+    const shown = await me.client.from("categories").update({ hidden: false }).eq("id", id).select("hidden");
+    expect(shown.data).toEqual([{ hidden: false }]);
+  });
+
+  it("une catégorie au nom déjà pris (casse différente) est refusée", async () => {
+    const { error } = await me.client.from("categories").insert({ user_id: me.id, name: "CADEAUX & FÊTES", kind: "expense" });
+    expect(error?.code).toBe("23505");
+  });
+
+  it("daret : « Cotisation daret » renommée et masquée reste retrouvée par sa clé et utilisable", async () => {
+    await me.client.from("categories").update({ name: "Ma tontine", hidden: true }).eq("key", "daret_contribution");
+    // Même recherche que le Carnet (src/app/(app)/carnet/actions.ts) : par clé et type, pas par nom.
+    const { data: found } = await me.client
+      .from("categories").select("id, name, hidden").eq("key", "daret_contribution").eq("kind", "expense").maybeSingle();
+    expect(found).toMatchObject({ name: "Ma tontine", hidden: true });
+    const { error } = await me.client.from("transactions").insert({
+      user_id: me.id, account_id: myAccountId, kind: "expense", amount: 500, category_id: found!.id,
+      description: "Cotisation daret · test",
+    });
+    expect(error).toBeNull();
+  });
+
+  it("maman ne peut ni renommer ni masquer la catégorie que j'ai créée", async () => {
+    const { data } = await mom.client
+      .from("categories").update({ name: "piraté", hidden: true }).eq("name", "Cadeaux & fêtes").select();
+    expect(data).toEqual([]);
+    const { data: mine } = await me.client.from("categories").select("name, hidden").eq("name", "Cadeaux & fêtes").single();
+    expect(mine).toEqual({ name: "Cadeaux & fêtes", hidden: false });
+  });
+
   it("supprimer le compte de maman n'affecte pas mes données", async () => {
+    const { count: before } = await me.client
+      .from("transactions").select("*", { count: "exact", head: true });
+    expect(before).toBeGreaterThan(0);
     const { error } = await admin.auth.admin.deleteUser(mom.id);
     expect(error).toBeNull();
     const { count } = await me.client
       .from("transactions").select("*", { count: "exact", head: true });
-    expect(count).toBe(1);
+    expect(count).toBe(before);
     const { count: momLeft } = await admin
       .from("transactions").select("*", { count: "exact", head: true }).eq("user_id", mom.id);
     expect(momLeft).toBe(0);

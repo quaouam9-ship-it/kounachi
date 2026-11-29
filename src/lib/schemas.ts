@@ -53,6 +53,21 @@ export const accountEditSchema = (e: Dict["errors"]) =>
     currency: z.enum(CURRENCIES, e.currencyUnsupported).optional(),
   });
 
+// ---------------------------------------------------------------------------
+// Catégories
+// ---------------------------------------------------------------------------
+const categoryName = (e: Dict["errors"]) =>
+  z.string().trim().min(1, e.categoryNameRequired).max(60, e.categoryNameTooLong);
+
+export const categoryCreateSchema = (e: Dict["errors"]) =>
+  z.object({ name: categoryName(e), kind: z.enum(["expense", "income"], e.invalidCategoryKind) });
+
+export const categoryRenameSchema = (e: Dict["errors"]) =>
+  z.object({ id: z.uuid(e.categoryNotFound), name: categoryName(e) });
+
+export const categoryVisibilitySchema = (e: Dict["errors"]) =>
+  z.object({ id: z.uuid(e.categoryNotFound), hidden: z.enum(["true", "false"]).transform((v) => v === "true") });
+
 /** Montant positif saisi dans un formulaire (virgule acceptée). */
 export const positiveAmount = (e: Dict["errors"]) =>
   z.preprocess(

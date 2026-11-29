@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { ConfirmButton } from "@/components/confirm-button";
@@ -221,6 +222,7 @@ export function QuickAddForm({
               {t.quickAdd.allCategories} ({forKind.length})
             </button>
           )}
+          <Link href="/categories" className="chips-manage">{t.categoriesPage.manage}</Link>
         </fieldset>
 
         <div className="row-2">
