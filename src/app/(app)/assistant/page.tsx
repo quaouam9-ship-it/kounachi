@@ -65,6 +65,19 @@ export default async function AssistantPage({
                   <IconChat className="conv-icon" />
                   <span className="conv-title">{conv.title}</span>
                 </Link>
+                <form action={deleteConversation}>
+                  <input type="hidden" name="id" value={conv.id} />
+                  {/* Après suppression d'une autre conversation, on reste sur celle ouverte. */}
+                  {current && current !== conv.id && <input type="hidden" name="stay" value={current} />}
+                  <ConfirmButton
+                    className="icon-btn conv-del"
+                    label={`${t.assistant.deleteConversation} : ${conv.title}`}
+                    title={t.confirm.conversation}
+                    message={`« ${conv.title} »`}
+                  >
+                    <IconTrash />
+                  </ConfirmButton>
+                </form>
               </li>
             ))}
           </ul>

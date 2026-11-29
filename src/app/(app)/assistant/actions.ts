@@ -99,5 +99,7 @@ export async function deleteConversation(formData: FormData) {
   const id = z.uuid().safeParse(formData.get("id"));
   if (!id.success) redirect("/assistant");
   await supabase.from("ai_conversations").delete().eq("id", id.data).eq("user_id", user.id);
-  redirect("/assistant");
+  // Suppression depuis la liste d'une autre conversation : on reste sur celle ouverte.
+  const stay = z.uuid().safeParse(formData.get("stay"));
+  redirect(stay.success && stay.data !== id.data ? `/assistant?c=${stay.data}` : "/assistant");
 }
