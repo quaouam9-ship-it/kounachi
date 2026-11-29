@@ -37,6 +37,7 @@
   --k-pill-warning: #7A5814;  --k-pill-warning-bg: #F7EBCF;
   --k-pill-danger: #8A3F28;   --k-pill-danger-bg: #F6E0D7;
   --k-pill-info: #2F5470;     --k-pill-info-bg: #E1EAF1;
+  --k-feast-pill: #7A3E26;    --k-feast-pill-bg: #F5E1D4;   /* fêtes, daret */
   /* Couleurs « on-* » : texte / icônes posés sur chaque fond */
   --k-on-sage: #FFFFFF;        /* sur sauge 600 / 700 */
   --k-on-sage-100: #2F6250;    /* ou Encre */
@@ -85,7 +86,7 @@
   --shadow-sm: 0 1px 2px rgba(30, 38, 34, .05);
   --shadow: 0 1px 2px rgba(30, 38, 34, .04);
   --shadow-lg: 0 8px 24px -12px rgba(30, 38, 34, .25);
-  --radius: 18px;
+  --radius: 20px;              /* cartes (charte v1.1) */
   --radius-sm: 12px;
   color-scheme: light;
 }
@@ -104,6 +105,7 @@
     --k-pill-warning: #EBC879;  --k-pill-warning-bg: #4A3F25;
     --k-pill-danger: #F0B9A3;   --k-pill-danger-bg: #4A3330;
     --k-pill-info: #A9C6DC;     --k-pill-info-bg: #2C3E4C;
+    --k-feast-pill: #F2C3A9;    --k-feast-pill-bg: #4A3328;
     --k-on-sage-100: #A8D8BD;
     --k-on-danger: #1F2A2E;    /* sur #F0B9A3 */
     --k-disabled-bg: #3A484D;
@@ -154,11 +156,8 @@ a { color: var(--primary); text-underline-offset: 3px; }
 /* Marque                                                              */
 /* ------------------------------------------------------------------ */
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: var(--text); text-decoration: none; letter-spacing: -.02em; }
-.brand-mark {
-  width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center;
-  background: var(--hero); color: var(--k-on-hero); box-shadow: none;
-}
-.brand-mark svg { width: 19px; height: 19px; }
+.brand-mark { width: 34px; height: 34px; flex: none; display: block; line-height: 0; }
+.brand-mark img { width: 100%; height: 100%; display: block; }
 .brand small { color: var(--ai); font-weight: 700; }
 
 /* ------------------------------------------------------------------ */
@@ -198,7 +197,7 @@ a { color: var(--primary); text-underline-offset: 3px; }
 
 .icon-btn {
   display: inline-grid; place-items: center; width: 48px; height: 48px; min-height: 48px; padding: 0;
-  border-radius: 10px; background: transparent; color: var(--muted); border: 1px solid var(--border);
+  border-radius: 12px; background: transparent; color: var(--muted); border: 1px solid var(--border); box-shadow: none;
 }
 .icon-btn:hover { color: var(--expense); border-color: var(--expense); background: var(--expense-soft); }
 .icon-btn svg { width: 17px; height: 17px; }
@@ -207,7 +206,7 @@ a { color: var(--primary); text-underline-offset: 3px; }
 .tabbar { display: none; }
 @media (max-width: 720px) {
   .nav-links, .user-chip .who { display: none; }
-  .container { padding: 18px 14px calc(96px + env(safe-area-inset-bottom)); }
+  .container { padding: 18px 20px calc(96px + env(safe-area-inset-bottom)); }
   .tabbar {
     display: grid; grid-template-columns: repeat(5, 1fr);
     position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 30;
@@ -233,12 +232,15 @@ a { color: var(--primary); text-underline-offset: 3px; }
 /* ------------------------------------------------------------------ */
 /* Cartes                                                              */
 /* ------------------------------------------------------------------ */
+/* Charte v1.1 : rayon 20 px, bordure 1 px, aucune ombre ; 16 px entre les
+   cartes, 12 px entre les éléments à l'intérieur. */
 .card {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 20px; margin-bottom: 20px; box-shadow: var(--shadow);
+  padding: 20px; margin-bottom: 16px; box-shadow: none;
 }
-.card h2 { margin: 0 0 14px; font-size: 17px; display: flex; align-items: center; gap: 10px; }
-.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+@media (max-width: 480px) { .card { padding: 16px; } }
+.card h2 { margin: 0 0 12px; font-size: 17px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .card-head h2 { margin: 0; }
 
 .chip-icon {
@@ -252,19 +254,19 @@ a { color: var(--primary); text-underline-offset: 3px; }
 .chip-icon.ai { background: var(--ai-soft); color: var(--ai); }
 .chip-icon.danger { background: var(--expense-soft); color: var(--danger); }
 
-.grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
 .grid > .card { margin-bottom: 0; }
 .grid > *, .row-2 > *, .settings-grid > *, .chat-layout > * { min-width: 0; }
 input, select { min-width: 0; }
-.grid + .card, .grid + .grid { margin-top: 20px; }
+.grid + .card, .grid + .grid { margin-top: 16px; }
 
 /* ------------------------------------------------------------------ */
 /* Carte « héros » du solde                                            */
 /* ------------------------------------------------------------------ */
 .hero {
   position: relative; overflow: hidden; color: var(--k-on-hero);
-  background: var(--hero); border-radius: 24px; padding: 26px 26px 22px; margin-bottom: 20px;
-  box-shadow: var(--shadow-lg);
+  background: var(--hero); border-radius: var(--radius); padding: 26px 26px 22px; margin-bottom: 16px;
+  box-shadow: none;
 }
 .hero::before, .hero::after {
   content: ""; position: absolute; border-radius: 50%; pointer-events: none; filter: blur(2px);
@@ -294,7 +296,7 @@ input, select { min-width: 0; }
   .hero-stats { grid-template-columns: 1fr 1fr; }
   .hero-stat.save { grid-column: span 2; }
 }
-.meter { height: 6px; border-radius: 99px; background: rgba(255,255,255,.18); margin-top: 8px; overflow: hidden; }
+.meter { height: 8px; border-radius: 99px; background: rgba(255,255,255,.18); margin-top: 8px; overflow: hidden; }
 .meter i { display: block; height: 100%; border-radius: inherit; background: var(--k-amber); }
 
 /* ------------------------------------------------------------------ */
@@ -309,7 +311,8 @@ input, select { min-width: 0; }
 .account .chip-icon svg { width: 20px; height: 20px; }
 .account-info { flex: 1; min-width: 0; }
 .account-info strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.account-info span { font-size: 13px; color: var(--muted); }
+.account-info > span:not(.badge) { font-size: 13px; color: var(--muted); }
+.account-info .badge { margin-block: 2px; }
 .account-balance { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .account-balance.neg { color: var(--expense); }
 
@@ -331,7 +334,7 @@ input, select { min-width: 0; }
 .tx-amount.expense { color: var(--text); }
 .tx-del {
   width: 48px; height: 48px; padding: 0; border-radius: 12px; display: grid; place-items: center;
-  background: transparent; color: var(--muted); border: 1px solid transparent; opacity: .55;
+  background: transparent; color: var(--muted); border: 1px solid transparent; opacity: .55; box-shadow: none;
 }
 .tx:hover .tx-del, .tx-del:focus-visible { opacity: 1; }
 .tx-del:hover { color: var(--expense); background: var(--expense-soft); }
@@ -453,12 +456,16 @@ details.reveal > form, details.reveal > .stack { margin-top: 12px; }
 .empty .chip-icon svg { width: 26px; height: 26px; }
 .empty p { margin: 4px 0; }
 
+/* Pastilles d'état (charte v1.1) : neutre, succès, alerte, danger, info, fête. */
 .badge {
-  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700;
-  padding: 4px 10px; border-radius: 999px; background: var(--primary-soft); color: var(--primary);
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; line-height: 1.4;
+  padding: 3px 10px; border-radius: 999px; background: var(--k-line); color: var(--k-ink);
 }
-.badge.ok { background: var(--income-soft); color: var(--income); }
-.badge.ai { background: var(--ai-soft); color: var(--ai); }
+.badge.ok { background: var(--k-pill-success-bg); color: var(--k-pill-success); }
+.badge.gold { background: var(--k-pill-warning-bg); color: var(--k-pill-warning); }
+.badge.expense { background: var(--k-pill-danger-bg); color: var(--k-pill-danger); }
+.badge.ai { background: var(--k-pill-info-bg); color: var(--k-pill-info); }
+.badge.feast { background: var(--k-feast-pill-bg); color: var(--k-feast-pill); }
 
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { text-align: left; padding: 8px 4px; border-bottom: 1px solid var(--border); }
@@ -486,7 +493,7 @@ td.num, th.num { text-align: end; white-space: nowrap; }
 .auth-art > * { position: relative; }
 .auth-art .brand { color: var(--k-on-hero); }
 .auth-art .brand small { color: var(--k-sage-100); }
-.auth-art .brand-mark { background: rgba(255,255,255,.16); box-shadow: none; border: 1px solid rgba(255,255,255,.25); }
+.auth-art .brand-mark img { border-radius: 23%; box-shadow: 0 0 0 1px rgba(255,255,255,.25); }
 .auth-art h1 { font-size: clamp(30px, 3.4vw, 44px); margin: 0 0 14px; max-width: 460px; }
 .auth-art p { opacity: .85; max-width: 420px; font-size: 16px; margin: 0; }
 .auth-points { list-style: none; padding: 0; margin: 28px 0 0; display: grid; gap: 12px; }
@@ -520,7 +527,7 @@ td.num, th.num { text-align: end; white-space: nowrap; }
 /* ------------------------------------------------------------------ */
 /* Assistant                                                           */
 /* ------------------------------------------------------------------ */
-.chat-layout { display: grid; gap: 20px; grid-template-columns: 1fr; align-items: start; }
+.chat-layout { display: grid; gap: 16px; grid-template-columns: 1fr; align-items: start; }
 @media (min-width: 860px) { .chat-layout { grid-template-columns: 260px 1fr; } }
 .chat-layout > .card { margin-bottom: 0; }
 
@@ -569,13 +576,13 @@ td.num, th.num { text-align: end; white-space: nowrap; }
 .composer textarea { min-height: 64px; }
 .composer-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .quota { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
-.quota-bar { width: 90px; height: 6px; border-radius: 99px; background: var(--bg-soft); overflow: hidden; }
+.quota-bar { width: 90px; height: 8px; border-radius: 99px; background: var(--bg-soft); overflow: hidden; }
 .quota-bar i { display: block; height: 100%; background: var(--k-mark-sage); border-radius: inherit; }
 
 /* ------------------------------------------------------------------ */
 /* Paramètres                                                          */
 /* ------------------------------------------------------------------ */
-.settings-grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; }
+.settings-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; }
 .settings-grid > .card { margin-bottom: 0; }
 .danger-zone { border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); }
 .link-row { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -673,7 +680,7 @@ html[dir="rtl"] .account-info strong, html[dir="rtl"] .tx-main strong { text-ali
 /* ------------------------------------------------------------------ */
 /* Accueil : reste à dépenser + rappels                                */
 /* ------------------------------------------------------------------ */
-.stack-col { display: grid; gap: 20px; align-content: start; }
+.stack-col { display: grid; gap: 16px; align-content: start; }
 .stack-col > .card { margin-bottom: 0; }
 .left-card { background: linear-gradient(180deg, var(--income-soft), var(--surface) 70%); }
 .left-amount { margin: 4px 0 2px; font-size: 34px; font-weight: 750; color: var(--income); font-variant-numeric: tabular-nums; }
@@ -699,8 +706,13 @@ html[dir="rtl"] .account-info strong, html[dir="rtl"] .tx-main strong { text-ali
 .occasion-cta { display: inline-flex; align-items: center; gap: 6px; color: var(--primary); font-weight: 650; font-size: 14px; }
 .occasion-cta svg { width: 15px; height: 15px; }
 .goal-amounts { margin: 0 0 8px; font-size: 22px; font-variant-numeric: tabular-nums; }
-.progress { height: 10px; border-radius: 99px; background: var(--bg-soft); overflow: hidden; }
-.progress i { display: block; height: 100%; border-radius: inherit; background: var(--k-mark-sage); }
+/* Jauges fines 8 px en couleur repère. Le remplissage part du début de la
+   ligne : de gauche à droite en français, de droite à gauche en arabe. */
+.progress { height: 8px; border-radius: 99px; background: var(--k-line); overflow: hidden; }
+.progress i { display: block; height: 100%; max-width: 100%; margin-inline-start: 0; border-radius: inherit; background: var(--k-mark-sage); }
+.progress.terra i { background: var(--k-mark-terra); }
+.progress.amber i { background: var(--k-mark-amber); }
+.progress.blue i { background: var(--k-mark-blue); }
 .goal-facts { display: grid; gap: 4px; margin-top: 12px; font-size: 14px; color: var(--muted); }
 .goal-monthly { color: var(--gold); font-size: 15px; }
 .inline-form { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
@@ -721,13 +733,13 @@ html[dir="rtl"] .account-info strong, html[dir="rtl"] .tx-main strong { text-ali
 .item-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .item-actions { display: grid; gap: 4px; }
 .item-actions .inline-form { margin-top: 0; }
-.badge.gold { background: var(--gold-soft); color: var(--gold); }
-.badge.expense { background: var(--expense-soft); color: var(--expense); }
+/* Frise des tours de daret : un segment de 8 px par tour, dans l'ordre de
+   lecture (le tour 1 à droite en arabe). */
 .daret-track { display: flex; gap: 4px; }
-.daret-track i { flex: 1; height: 8px; border-radius: 99px; background: var(--border); }
-.daret-track i.done { background: var(--primary); opacity: .45; }
+.daret-track i { flex: 1; height: 8px; border-radius: 99px; background: var(--k-line); }
+.daret-track i.done { background: var(--k-mark-sage); }
 .daret-track i.now { background: var(--primary); }
-.daret-track i.mine { background: var(--gold); opacity: 1; box-shadow: 0 0 0 2px var(--gold-soft); }
+.daret-track i.mine { background: var(--k-mark-terra); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--k-mark-terra); }
 .debt-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
 .debt-total { padding: 12px 14px; border-radius: 14px; display: grid; gap: 2px; }
 .debt-total span { font-size: 13px; font-weight: 600; }
@@ -848,6 +860,7 @@ a.tx-main:hover strong { color: var(--primary); }
 .auth-art .brand-name small { color: var(--k-sage-100); }/* Petits écrans : seul le nom dans la langue de l'interface, barre plus compacte. */
 @media (max-width: 480px) {
   .topbar .brand-name small { display: none; }
+  .topbar .brand-mark { width: 30px; height: 30px; }
   .topbar-inner { padding: 10px 14px; gap: 10px; }
   .user-chip { gap: 8px; }
 }/* Les lignes (comptes, dettes, daret…) rétrécissent : un nom long se coupe par « … » au lieu d'élargir la page. */

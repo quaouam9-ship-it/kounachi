@@ -68,7 +68,8 @@ export function GoalCard({
         <strong><Money value={saved} currency={currency} locale={locale} /></strong> <span className="muted">/ <Money value={target} currency={currency} locale={locale} /></span>
         {closed && <span className="badge" style={{ marginInlineStart: 8 }}>{t.goals.closedTag}</span>}
       </p>
-      <div className="progress" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
+      {/* Jauge : terre cuite pour les fêtes (Aïd, Ramadan), sauge sinon. */}
+      <div className={g.kind === "aid_adha" || g.kind === "ramadan" ? "progress terra" : "progress"} aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
 
       {!closed && (reached ? (
         <p className="notice" style={{ marginTop: 12 }}>{t.goals.reached}</p>
@@ -78,7 +79,7 @@ export function GoalCard({
           {g.target_date && (
             <span>
               {formatDate(g.target_date)} ·{" "}
-              {g.target_date < today ? t.goals.datePassed : fmt(t.goals.inDays, { days: daysBetween(today, g.target_date) })}
+              {g.target_date < today ? <span className="badge gold">{t.goals.datePassed}</span> : fmt(t.goals.inDays, { days: daysBetween(today, g.target_date) })}
             </span>
           )}
           {monthly !== null && <strong className="goal-monthly">{fmt(t.goals.monthly, { amount: money(monthly) })}</strong>}

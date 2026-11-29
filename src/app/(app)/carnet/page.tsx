@@ -122,7 +122,7 @@ export default async function CarnetPage() {
                     {d.received ? (
                       <span className="badge ok">{c.received}</span>
                     ) : s.myTurnNow ? (
-                      <span className="badge gold">{c.myTurnNow}</span>
+                      <span className="badge feast">{c.myTurnNow}</span>
                     ) : (
                       <span className="badge">{fmt(c.myTurnOn, { month: formatMonth(s.payoutMonth) })}</span>
                     )}

@@ -87,6 +87,7 @@ export default async function AccountsPage() {
           <AccountIcon type={a.type} />
           <div className="account-info">
             <strong dir="auto">{a.name}</strong>
+            {a.archived && <span className="badge" style={{ justifySelf: "start" }}>{t.accounts.archivedPill}</span>}
             <span>{t.accountTypes[a.type] ?? a.type} · {a.currency} · {fmt(t.accounts.operations, { count })}</span>
           </div>
           <span className={`account-balance ${balance < 0 ? "neg" : ""}`}><Money value={balance} currency={a.currency} locale={locale} /></span>

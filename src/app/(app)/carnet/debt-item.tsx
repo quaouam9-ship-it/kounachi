@@ -67,7 +67,7 @@ export function DebtItem({
         )}
       </div>
 
-      <div className="progress" aria-hidden="true">
+      <div className={d.direction === "i_owe" ? "progress terra" : "progress"} aria-hidden="true">
         <i style={{ width: `${Math.round((Number(d.paid) / Number(d.amount)) * 100)}%` }} />
       </div>
       <div className="item-tags">
@@ -76,7 +76,7 @@ export function DebtItem({
         ) : remaining === 0 ? (
           <span className="badge ok">{c.settled}</span>
         ) : (
-          <span className={`badge ${d.direction === "i_owe" ? "expense" : "ok"}`}>{fmt(c.remaining, { amount: money(remaining) })}</span>
+          <span className={`badge ${d.direction === "i_owe" ? "gold" : "ai"}`}>{fmt(c.remaining, { amount: money(remaining) })}</span>
         )}
         {closed && remaining > 0 && <span className="badge">{fmt(c.remaining, { amount: money(remaining) })}</span>}
         {overdue && <span className="badge expense">{c.overdue}</span>}

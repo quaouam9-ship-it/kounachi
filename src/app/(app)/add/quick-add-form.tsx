@@ -182,7 +182,7 @@ export function QuickAddForm({
           {reading && (
             <div className={`scan-result conf-${reading.confidence}`} role="status">
               <strong><IconSparkles /> {t.receipt.done}</strong>
-              <span className="badge">{t.receipt[`confidence_${reading.confidence}`]}</span>
+              <span className={`badge ${reading.confidence === "high" ? "ok" : reading.confidence === "medium" ? "gold" : "expense"}`}>{t.receipt[`confidence_${reading.confidence}`]}</span>
               {reading.warnings.length > 0 && (
                 <ul>{reading.warnings.map((w) => <li key={w}>{w}</li>)}</ul>
               )}

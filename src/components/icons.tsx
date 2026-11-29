@@ -18,9 +18,6 @@ function Svg({ children, className }: P & { children: React.ReactNode }) {
   );
 }
 
-export const IconLogo = (p: P) => (
-  <Svg {...p}><path d="M3 17l5-5 4 4 8-8" /><path d="M14 8h6v6" /></Svg>
-);
 export const IconHome = (p: P) => (
   <Svg {...p}><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" /></Svg>
 );

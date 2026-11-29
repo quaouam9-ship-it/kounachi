@@ -18,7 +18,7 @@ function CategoryRow({ c, t, uses }: { c: Category; t: Dict; uses: number }) {
           <span className="muted">
             {fmt(t.categoriesPage.uses, { count: uses })}
             {c.key && <> · <span className="badge">{t.categoriesPage.defaultBadge}</span></>}
-            {c.hidden && <> · {t.quickAdd.hiddenTag}</>}
+            {c.hidden && <> · <span className="badge">{t.categoriesPage.hiddenPill}</span></>}
           </span>
         </div>
         <ActionForm action={setCategoryHidden} className="inline-actions">

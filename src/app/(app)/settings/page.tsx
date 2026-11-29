@@ -91,7 +91,12 @@ export default async function SettingsPage({
         </section>
 
         <section className="card">
-          <h2><span className="chip-icon income"><IconShield /></span>{t.settings.security}</h2>
+          <h2>
+            <span className="chip-icon income"><IconShield /></span>{t.settings.security}
+            <span className={verifiedFactorCount > 0 ? "badge ok" : "badge gold"} style={{ marginInlineStart: "auto" }}>
+              {verifiedFactorCount > 0 ? t.settings.mfaOn : t.settings.mfaOff}
+            </span>
+          </h2>
           <p className="muted" style={{ marginTop: 0 }}>
             {t.settings.loggedInAs} <strong dir="ltr">{user.email}</strong>
           </p>
