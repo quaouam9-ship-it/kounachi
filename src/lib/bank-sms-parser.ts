@@ -81,7 +81,10 @@ const EXPENSE = /paiement|achat|a ete debite|debite de|debit de votre compte|pre
 const NUM = String.raw`(\d{1,3}(?:[ .,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)`;
 const CUR = String.raw`(dhs?|mad|dirhams?|درهم|دراهم|eur|€)`;
 const AMOUNT_AFTER = new RegExp(`${NUM}\\s*${CUR}(?![a-z])`, "g");
-const AMOUNT_BEFORE = new RegExp(`(?<![a-z])${CUR}\\s*:?\\s*${NUM}`, "g");
+// Pas de « lookbehind » (?<!…) : ce module est aussi chargé dans le navigateur
+// (Coller un SMS) et Safari < 16.4 refuse toute la page à cause de cette syntaxe.
+// La lettre qui précède la devise est vérifiée dans findAmount.
+const AMOUNT_BEFORE = new RegExp(`${CUR}\\s*:?\\s*${NUM}`, "g");
 const BALANCE = /(solde|disponible|plafond|رصيد|الرصيد)[^0-9]{0,25}$/;
 
 /** « 1 500,00 », « 1.500,00 », « 1,500.00 », « 500.5 » → nombre. */
@@ -102,7 +105,10 @@ export function parseAmount(raw: string): number | null {
 function findAmount(n: string): { amount: number; currency: string } | null {
   const candidates: { index: number; num: string; cur: string }[] = [];
   for (const m of n.matchAll(AMOUNT_AFTER)) candidates.push({ index: m.index!, num: m[1], cur: m[2] });
-  for (const m of n.matchAll(AMOUNT_BEFORE)) candidates.push({ index: m.index!, num: m[2], cur: m[1] });
+  for (const m of n.matchAll(AMOUNT_BEFORE)) {
+    if (m.index! > 0 && /[a-z]/.test(n[m.index! - 1])) continue; // devise collée à un mot
+    candidates.push({ index: m.index!, num: m[2], cur: m[1] });
+  }
   candidates.sort((a, b) => a.index - b.index);
   for (const c of candidates) {
     // On ignore le solde affiché après l'opération.

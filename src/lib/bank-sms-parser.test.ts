@@ -181,3 +181,22 @@ describe("messages pièges : codes de sécurité", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 });
+
+describe("compatibilité navigateurs (iPhone avec Safari < 16.4)", () => {
+  it("aucun lookbehind (?<! / ?<=) dans l'analyseur, chargé aussi côté navigateur", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("./bank-sms-parser.ts", import.meta.url), "utf8")
+      .split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
+    expect(src).not.toMatch(/\(\?<[!=]/);
+  });
+
+  it("devise avant le montant : reconnue après un espace ou un deux-points, ignorée collée à un mot", () => {
+    const ok = parseBankSms("CIH: paiement de MAD 250,00 chez MARJANE le 12/11");
+    expect(ok.ok && ok.data.amount).toBe(250);
+    const colon = parseBankSms("Achat par carte. Montant: DH 99,50 - JUMIA");
+    expect(colon.ok && colon.data.amount).toBe(99.5);
+    // « Ahmad 300 » : « mad » fait partie d'un mot, ce n'est pas une devise.
+    const glued = parseBankSms("Paiement chez Ahmad 300 effectue");
+    expect(glued.ok).toBe(false);
+  });
+});
