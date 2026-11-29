@@ -65,7 +65,10 @@ if ($Schedule) {
   $taskArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$PSCommandPath`""
   $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $taskArgs -WorkingDirectory $repoRoot
   $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At '20:00'
-  $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1)
+  # PC portable : par défaut Windows ne lance rien sur batterie (la tâche reste « en
+  # file d'attente ») ; une sauvegarde dure moins d'une minute.
+  $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+    -ExecutionTimeLimit (New-TimeSpan -Hours 1)
   Register-ScheduledTask -TaskName 'Kounachi - sauvegarde' -Action $action -Trigger $trigger -Settings $settings `
     -Description 'Sauvegarde hebdomadaire de la base Kounachi (scripts/backup-prod.ps1). Journal : Documents\Kounachi-sauvegardes\journal.txt' -Force | Out-Null
   Write-Host 'Tâche « Kounachi - sauvegarde » créée : chaque dimanche à 20 h (ou au prochain démarrage si le PC était éteint).'
