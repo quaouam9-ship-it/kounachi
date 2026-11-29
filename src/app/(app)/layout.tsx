@@ -1,4 +1,6 @@
-import Link from "next/link";
+import { AppNav } from "@/components/app-nav";
+import { Brand } from "@/components/brand";
+import { IconLogout } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -10,23 +12,27 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     .select("display_name")
     .eq("user_id", user.id)
     .maybeSingle();
+  const name = profile?.display_name || user.email || "";
 
   return (
     <>
       <header className="topbar">
-        <nav>
-          <Link href="/dashboard">Tableau de bord</Link>
-          <Link href="/assistant">Assistant</Link>
-          <Link href="/settings">Paramètres</Link>
-        </nav>
-        <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-          <span className="who">{profile?.display_name || user.email}</span>
-          <form action="/auth/signout" method="post">
-            <button type="submit" className="secondary">Déconnexion</button>
-          </form>
+        <div className="topbar-inner">
+          <Brand />
+          <AppNav variant="top" />
+          <div className="user-chip">
+            <span className="avatar" aria-hidden="true">{name.slice(0, 1).toUpperCase()}</span>
+            <span className="who">{name}</span>
+            <form action="/auth/signout" method="post">
+              <button type="submit" className="icon-btn" aria-label="Déconnexion" title="Déconnexion">
+                <IconLogout />
+              </button>
+            </form>
+          </div>
         </div>
       </header>
       <main className="container">{children}</main>
+      <AppNav variant="bottom" />
     </>
   );
 }

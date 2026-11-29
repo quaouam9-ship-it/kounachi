@@ -17,12 +17,12 @@ export function MfaSection({ enabled }: { enabled: boolean }) {
     return (
       <div className="stack" style={{ display: "grid", gap: 10 }}>
         <p className="notice">Double authentification activée : un code est demandé à chaque connexion.</p>
-        <details>
+        <details className="reveal">
           <summary>Désactiver la double authentification</summary>
           <ActionForm action={disableMfa} style={{ marginTop: 10 }}>
             <label>
               Code à 6 chiffres de votre application
-              <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required />
+              <input name="code" className="code-input" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required />
             </label>
             <button type="submit" className="danger">Désactiver</button>
           </ActionForm>
@@ -42,18 +42,18 @@ export function MfaSection({ enabled }: { enabled: boolean }) {
         <img
           src={enroll.qr}
           alt="QR code de double authentification"
-          width={180}
-          height={180}
-          style={{ background: "#fff", padding: 8, borderRadius: 8 }}
+          width={200}
+          height={200}
+          className="qr"
         />
         <p className="muted">
-          Impossible de scanner ? Saisissez cette clé : <code style={{ wordBreak: "break-all" }}>{enroll.secret}</code>
+          Impossible de scanner ? Saisissez cette clé : <code className="secret">{enroll.secret}</code>
         </p>
         <ActionForm action={confirmMfaEnrollment}>
           <input type="hidden" name="factor_id" value={enroll.factorId} />
           <label>
             2. Code à 6 chiffres affiché par l'application
-            <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required />
+            <input name="code" className="code-input" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required />
           </label>
           <button type="submit">Activer</button>
         </ActionForm>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { AuthShell } from "@/components/auth-shell";
 import { requireUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -36,9 +37,8 @@ export default async function PasswordPage({
   const { error } = await searchParams;
 
   return (
-    <main className="auth-page">
-      <div className="card">
-        <h1 style={{ marginTop: 0, fontSize: 22 }}>Choisir un mot de passe</h1>
+    <AuthShell>
+        <h2>Choisir un mot de passe</h2>
         <p className="muted">Compte : {user.email}</p>
         <form action={setPassword} className="stack">
           <label>
@@ -50,10 +50,9 @@ export default async function PasswordPage({
             <input name="confirm" type="password" autoComplete="new-password" minLength={12} required />
           </label>
           {error && ERRORS[error] && <p className="error" role="alert">{ERRORS[error]}</p>}
-          <button type="submit">Enregistrer</button>
+          <button type="submit" className="btn-block">Enregistrer</button>
         </form>
-        <p><Link href="/dashboard">Annuler</Link></p>
-      </div>
-    </main>
+        <p style={{ textAlign: "center", marginTop: 14 }}><Link href="/dashboard">Annuler</Link></p>
+    </AuthShell>
   );
 }

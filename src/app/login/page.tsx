@@ -1,3 +1,4 @@
+import { AuthShell } from "@/components/auth-shell";
 import { LoginForm } from "./login-form";
 
 const MESSAGES: Record<string, { text: string; kind: "notice" | "error" }> = {
@@ -12,5 +13,9 @@ export default async function LoginPage({
 }) {
   const params = await searchParams;
   const key = params.deleted ? "deleted" : params.error === "lien" ? "lien" : undefined;
-  return <LoginForm message={key ? MESSAGES[key] : undefined} />;
+  return (
+    <AuthShell>
+      <LoginForm message={key ? MESSAGES[key] : undefined} />
+    </AuthShell>
+  );
 }

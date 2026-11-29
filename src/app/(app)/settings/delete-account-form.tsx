@@ -7,7 +7,7 @@ export function DeleteAccountForm() {
   const [state, action, pending] = useActionState(deleteMyAccount, {} as DeleteState);
   return (
     <form action={action} className="stack">
-      <p className="muted">
+      <p className="muted" style={{ marginTop: 0 }}>
         Supprime définitivement votre compte et toutes vos données (comptes, transactions,
         budgets, objectifs, conversations). Les autres utilisateurs ne sont pas affectés.
         Pensez à exporter vos données avant.

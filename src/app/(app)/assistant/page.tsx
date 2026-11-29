@@ -1,15 +1,23 @@
 import Link from "next/link";
+import { IconChat, IconLock, IconPlus, IconSparkles, IconTrash } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 import { deleteConversation, sendMessage } from "./actions";
-import { SubmitButton } from "./submit-button";
+import { SubmitButton, SuggestionButton } from "./submit-button";
 
 const UUID_RE = /^[0-9a-f-]{36}$/i;
+const DAILY_LIMIT = 30;
 
 const ERRORS: Record<string, string> = {
   quota: "Limite quotidienne atteinte (30 questions sur 24 h). Réessayez plus tard.",
   service: "L'assistant est momentanément indisponible. Réessayez dans un instant.",
   message: "Le message doit contenir entre 1 et 4 000 caractères.",
 };
+
+const SUGGESTIONS = [
+  "Où part mon argent ce mois-ci ?",
+  "Comment épargner 100 € de plus par mois ?",
+  "Résume mes finances en 3 points",
+];
 
 export default async function AssistantPage({
   searchParams,
@@ -25,6 +33,7 @@ export default async function AssistantPage({
     .eq("user_id", user.id)
     .gt("created_at", since);
   const current = c && UUID_RE.test(c) ? c : undefined;
+  const used = usedToday ?? 0;
 
   const { data: conversations } = await supabase
     .from("ai_conversations")
@@ -45,48 +54,80 @@ export default async function AssistantPage({
   return (
     <div className="chat-layout">
       <aside className="card">
-        <h2>Conversations</h2>
-        <p><Link href="/assistant">+ Nouvelle conversation</Link></p>
-        <ul className="conv-list">
-          {conversations?.map((conv) => (
-            <li key={conv.id}>
-              <Link href={`/assistant?c=${conv.id}`} aria-current={conv.id === current ? "page" : undefined}>
-                {conv.title}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <Link href="/assistant" className="btn secondary new-conv"><IconPlus /> Nouvelle conversation</Link>
+        {conversations?.length ? (
+          <ul className="conv-list">
+            {conversations.map((conv) => (
+              <li key={conv.id}>
+                <Link href={`/assistant?c=${conv.id}`} aria-current={conv.id === current ? "page" : undefined}>
+                  <IconChat className="conv-icon" />
+                  {conv.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted" style={{ textAlign: "center", margin: "14px 0 0" }}>Aucune conversation.</p>
+        )}
       </aside>
 
-      <section className="card">
-        <h2>Assistant financier</h2>
-        <p className="muted">
-          Vos conversations sont privées : seul votre compte peut les lire. L'assistant ne voit que
-          vos propres données.
-        </p>
+      <section className="card chat-panel">
+        <header className="chat-header">
+          <span className="ai-orb"><IconSparkles /></span>
+          <div style={{ flex: 1 }}>
+            <h2>Assistant financier</h2>
+            <p><IconLock className="inline-icon" /> Privé : il ne voit que vos propres données.</p>
+          </div>
+          {current && (
+            <form action={deleteConversation}>
+              <input type="hidden" name="id" value={current} />
+              <button type="submit" className="icon-btn" aria-label="Supprimer cette conversation" title="Supprimer cette conversation">
+                <IconTrash />
+              </button>
+            </form>
+          )}
+        </header>
+
         <div className="chat">
-          {messages?.map((m) => (
-            <div key={m.id} className={`msg ${m.role}`}>{m.content}</div>
-          ))}
+          {messages?.length ? (
+            messages.map((m) => <div key={m.id} className={`msg ${m.role}`}>{m.content}</div>)
+          ) : (
+            <div className="empty" style={{ margin: "auto" }}>
+              <span className="chip-icon ai"><IconSparkles /></span>
+              <p><strong>Posez une question sur vos finances</strong></p>
+              <p>Dépenses, budget, épargne : l'assistant analyse vos comptes pour vous.</p>
+              <div className="suggestions">
+                {SUGGESTIONS.map((s) => (
+                  <form key={s} action={sendMessage}>
+                    <input type="hidden" name="message" value={s} />
+                    <SuggestionButton text={s} />
+                  </form>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-        <form action={sendMessage} className="stack" style={{ marginTop: 12 }}>
+
+        <form action={sendMessage} className="composer">
           {current && <input type="hidden" name="conversation_id" value={current} />}
           <textarea
             name="message"
             required
             maxLength={4000}
             placeholder="Ex. : Où sont passées mes dépenses ce mois-ci ?"
+            aria-label="Votre message"
           />
           {error && ERRORS[error] && <p className="error" role="alert">{ERRORS[error]}</p>}
-          <SubmitButton />
-          <p className="muted">{usedToday ?? 0} / 30 questions utilisées sur les dernières 24 h.</p>
+          <div className="composer-row">
+            <span className="quota">
+              <span className="quota-bar" aria-hidden="true">
+                <i style={{ width: `${Math.min(100, (used / DAILY_LIMIT) * 100)}%` }} />
+              </span>
+              {used} / {DAILY_LIMIT} questions sur 24 h
+            </span>
+            <SubmitButton />
+          </div>
         </form>
-        {current && (
-          <form action={deleteConversation} style={{ marginTop: 8 }}>
-            <input type="hidden" name="id" value={current} />
-            <button type="submit" className="secondary">Supprimer cette conversation</button>
-          </form>
-        )}
       </section>
     </div>
   );

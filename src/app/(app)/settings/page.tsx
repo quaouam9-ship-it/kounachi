@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
+import { IconDownload, IconLock, IconShield, IconSliders, IconTrash } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 import { CURRENCIES } from "@/lib/format";
 import { updatePreferences } from "./actions";
@@ -22,53 +23,59 @@ export default async function SettingsPage({
 
   return (
     <>
-      <section className="card">
-        <h2>Préférences</h2>
-        {params.ai === "off" && <p className="error">L'assistant IA est désactivé pour votre compte.</p>}
-        <ActionForm action={updatePreferences}>
-          <label>
-            Nom affiché
-            <input name="display_name" defaultValue={profile?.display_name ?? ""} maxLength={80} />
-          </label>
-          <label>
-            Devise par défaut des nouveaux comptes
-            <select name="currency" defaultValue={settings?.currency ?? "EUR"}>
-              {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
-            </select>
-          </label>
-          <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <input
-              type="checkbox"
-              name="ai_enabled"
-              defaultChecked={settings?.ai_enabled ?? true}
-              style={{ width: "auto" }}
-            />
-            Activer l'assistant IA
-          </label>
-          <button type="submit">Enregistrer</button>
-        </ActionForm>
-      </section>
+      <div className="page-head">
+        <h1>Paramètres</h1>
+        <p>Votre profil, votre sécurité et vos données.</p>
+      </div>
 
-      <section className="card">
-        <h2>Sécurité</h2>
-        <p className="muted">Connecté en tant que {user.email}</p>
-        <p><Link href="/account/password">Changer mon mot de passe</Link></p>
-        <MfaSection enabled={verifiedFactorCount > 0} />
-      </section>
+      <div className="settings-grid">
+        <section className="card">
+          <h2><span className="chip-icon"><IconSliders /></span>Préférences</h2>
+          {params.ai === "off" && (
+            <p className="error" style={{ marginBottom: 12 }}>L'assistant IA est désactivé pour votre compte.</p>
+          )}
+          <ActionForm action={updatePreferences}>
+            <label>
+              Nom affiché
+              <input name="display_name" defaultValue={profile?.display_name ?? ""} maxLength={80} />
+            </label>
+            <label>
+              Devise par défaut des nouveaux comptes
+              <select name="currency" defaultValue={settings?.currency ?? "EUR"}>
+                {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </label>
+            <label className="check-row">
+              <input type="checkbox" name="ai_enabled" defaultChecked={settings?.ai_enabled ?? true} />
+              Activer l'assistant IA
+            </label>
+            <button type="submit">Enregistrer</button>
+          </ActionForm>
+        </section>
 
-      <section className="card">
-        <h2>Exporter mes données</h2>
-        <p className="muted">L'export ne contient que vos données.</p>
-        <p style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-          <a href="/api/export?format=json">Sauvegarde complète (JSON)</a>
-          <a href="/api/export?format=csv">Transactions (CSV)</a>
-        </p>
-      </section>
+        <section className="card">
+          <h2><span className="chip-icon income"><IconShield /></span>Sécurité</h2>
+          <p className="muted" style={{ marginTop: 0 }}>Connecté en tant que <strong>{user.email}</strong></p>
+          <p>
+            <Link href="/account/password" className="btn secondary"><IconLock /> Changer mon mot de passe</Link>
+          </p>
+          <MfaSection enabled={verifiedFactorCount > 0} />
+        </section>
 
-      <section className="card">
-        <h2>Supprimer mon compte</h2>
-        <DeleteAccountForm />
-      </section>
+        <section className="card">
+          <h2><span className="chip-icon gold"><IconDownload /></span>Exporter mes données</h2>
+          <p className="muted" style={{ marginTop: 0 }}>L'export ne contient que vos données.</p>
+          <div className="link-row">
+            <a href="/api/export?format=json" className="btn secondary"><IconDownload /> Sauvegarde (JSON)</a>
+            <a href="/api/export?format=csv" className="btn secondary"><IconDownload /> Transactions (CSV)</a>
+          </div>
+        </section>
+
+        <section className="card danger-zone">
+          <h2><span className="chip-icon danger"><IconTrash /></span>Supprimer mon compte</h2>
+          <DeleteAccountForm />
+        </section>
+      </div>
     </>
   );
 }

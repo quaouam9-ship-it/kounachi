@@ -1,45 +1,91 @@
 import { ActionForm } from "@/components/action-form";
+import {
+  IconArrowDown,
+  IconArrowUp,
+  IconBank,
+  IconCard,
+  IconCash,
+  IconChart,
+  IconList,
+  IconPiggy,
+  IconPlus,
+  IconWallet,
+  IconX,
+} from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 import { CURRENCIES, formatMoney } from "@/lib/format";
 import { createAccount, createTransaction, deleteTransaction } from "./actions";
 
-const ACCOUNT_TYPES: Record<string, string> = {
-  checking: "Compte courant",
-  savings: "Épargne",
-  credit: "Carte de crédit",
-  cash: "Espèces",
-  investment: "Investissement",
-  other: "Autre",
+const ACCOUNT_TYPES: Record<string, { label: string; Icon: typeof IconBank; tone: string }> = {
+  checking: { label: "Compte courant", Icon: IconBank, tone: "" },
+  savings: { label: "Épargne", Icon: IconPiggy, tone: "gold" },
+  credit: { label: "Carte de crédit", Icon: IconCard, tone: "expense" },
+  cash: { label: "Espèces", Icon: IconCash, tone: "income" },
+  investment: { label: "Investissement", Icon: IconChart, tone: "ai" },
+  other: { label: "Autre", Icon: IconWallet, tone: "" },
 };
+
+// Couleurs douces pour distinguer les catégories d'un coup d'œil.
+const CATEGORY_TONES = [
+  ["#eef0ff", "#4f46e5"],
+  ["#e3f8f0", "#059669"],
+  ["#fff4de", "#d97706"],
+  ["#f3ecff", "#7c3aed"],
+  ["#e0f2fe", "#0284c7"],
+  ["#fdecee", "#e5484d"],
+  ["#fce7f3", "#db2777"],
+  ["#ecfccb", "#65a30d"],
+];
+function toneFor(name: string) {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return CATEGORY_TONES[h % CATEGORY_TONES.length];
+}
+
+function greeting() {
+  const hour = Number(
+    new Intl.DateTimeFormat("fr-FR", { hour: "numeric", hour12: false, timeZone: "Europe/Paris" }).format(new Date()),
+  );
+  return hour < 5 || hour >= 18 ? "Bonsoir" : "Bonjour";
+}
 
 export default async function DashboardPage() {
   const { supabase, user } = await requireUser();
 
   // Le filtre user_id est redondant avec la RLS : défense en profondeur.
-  const [{ data: settings }, { data: accounts }, { data: categories }, { data: transactions }, { data: allTx }] =
-    await Promise.all([
-      supabase.from("user_settings").select("currency, locale").eq("user_id", user.id).single(),
-      supabase
-        .from("accounts")
-        .select("id, name, type, currency, opening_balance")
-        .eq("user_id", user.id)
-        .eq("archived", false)
-        .order("created_at"),
-      supabase.from("categories").select("id, name, kind").eq("user_id", user.id).order("name"),
-      supabase
-        .from("transactions")
-        .select("id, account_id, kind, amount, occurred_on, description, categories(name)")
-        .eq("user_id", user.id)
-        .order("occurred_on", { ascending: false })
-        .order("created_at", { ascending: false })
-        .limit(50),
-      supabase.from("transactions").select("account_id, kind, amount").eq("user_id", user.id),
-    ]);
+  const [
+    { data: profile },
+    { data: settings },
+    { data: accounts },
+    { data: categories },
+    { data: transactions },
+    { data: allTx },
+  ] = await Promise.all([
+    supabase.from("profiles").select("display_name").eq("user_id", user.id).maybeSingle(),
+    supabase.from("user_settings").select("currency, locale").eq("user_id", user.id).single(),
+    supabase
+      .from("accounts")
+      .select("id, name, type, currency, opening_balance")
+      .eq("user_id", user.id)
+      .eq("archived", false)
+      .order("created_at"),
+    supabase.from("categories").select("id, name, kind").eq("user_id", user.id).order("name"),
+    supabase
+      .from("transactions")
+      .select("id, account_id, kind, amount, occurred_on, description, categories(name)")
+      .eq("user_id", user.id)
+      .order("occurred_on", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(50),
+    supabase.from("transactions").select("account_id, kind, amount, occurred_on").eq("user_id", user.id),
+  ]);
 
   const defaultCurrency = settings?.currency ?? "EUR";
   const locale = settings?.locale ?? "fr-FR";
+  const name = profile?.display_name || user.email?.split("@")[0] || "";
 
   // Solde de chaque compte, dans SA devise.
+  const accountById = new Map((accounts ?? []).map((a) => [a.id, a]));
   const balances = new Map<string, number>();
   for (const a of accounts ?? []) balances.set(a.id, Number(a.opening_balance));
   for (const t of allTx ?? []) {
@@ -57,156 +103,226 @@ export default async function DashboardPage() {
   const sortedTotals = [...totals.entries()].sort(([a], [b]) =>
     a === defaultCurrency ? -1 : b === defaultCurrency ? 1 : a.localeCompare(b),
   );
+  const [mainCurrency, mainTotal] = sortedTotals[0];
 
-  const accountById = new Map((accounts ?? []).map((a) => [a.id, a]));
+  // Ce mois-ci, dans la devise principale affichée.
+  const month = new Date().toISOString().slice(0, 7);
+  let monthIncome = 0;
+  let monthExpense = 0;
+  for (const t of allTx ?? []) {
+    const account = accountById.get(t.account_id);
+    if (!account || account.currency !== mainCurrency || !t.occurred_on.startsWith(month)) continue;
+    if (t.kind === "income") monthIncome += Number(t.amount);
+    else monthExpense += Number(t.amount);
+  }
+  const savingsRate = monthIncome > 0 ? Math.round(((monthIncome - monthExpense) / monthIncome) * 100) : null;
+  const monthName = new Intl.DateTimeFormat("fr-FR", { month: "long" }).format(new Date());
+
+  // Transactions regroupées par jour.
+  const dayFormat = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const dayLabel = (d: string) =>
+    d === today ? "Aujourd'hui" : d === yesterday ? "Hier" : dayFormat.format(new Date(`${d}T00:00:00Z`));
+  const groups: { day: string; items: NonNullable<typeof transactions> }[] = [];
+  for (const t of transactions ?? []) {
+    const last = groups.at(-1);
+    if (last && last.day === t.occurred_on) last.items.push(t);
+    else groups.push({ day: t.occurred_on, items: [t] });
+  }
 
   return (
     <>
-      <section className="card">
-        <h2>Solde total</h2>
-        {sortedTotals.map(([currency, amount]) => (
-          <p key={currency} style={{ fontSize: 28, margin: 0, fontWeight: 700 }}>
-            {formatMoney(amount, currency, locale)}
-          </p>
+      <section className="hero">
+        <p className="greeting">{greeting()}, {name}</p>
+        <p className="label">Solde total</p>
+        <p className="amount">{formatMoney(mainTotal, mainCurrency, locale)}</p>
+        {sortedTotals.slice(1).map(([currency, amount]) => (
+          <p key={currency} className="amount secondary-amount">{formatMoney(amount, currency, locale)}</p>
         ))}
         {sortedTotals.length > 1 && (
-          <p className="muted">Un total par devise : les montants ne sont pas convertis.</p>
+          <p className="hero-note">Un total par devise : les montants ne sont pas convertis.</p>
         )}
+
+        <div className="hero-stats">
+          <div className="hero-stat up">
+            <span><IconArrowDown /> Revenus · {monthName}</span>
+            <strong>+{formatMoney(monthIncome, mainCurrency, locale)}</strong>
+          </div>
+          <div className="hero-stat down">
+            <span><IconArrowUp /> Dépenses · {monthName}</span>
+            <strong>−{formatMoney(monthExpense, mainCurrency, locale)}</strong>
+          </div>
+          <div className="hero-stat save">
+            <span><IconPiggy /> Taux d'épargne</span>
+            <strong>{savingsRate === null ? "—" : `${savingsRate} %`}</strong>
+            <div className="meter" aria-hidden="true">
+              <i style={{ width: `${Math.max(0, Math.min(100, savingsRate ?? 0))}%` }} />
+            </div>
+          </div>
+        </div>
       </section>
 
       <div className="grid">
         <section className="card">
-          <h2>Mes comptes</h2>
+          <div className="card-head">
+            <h2><span className="chip-icon"><IconWallet /></span>Mes comptes</h2>
+            <span className="badge">{accounts?.length ?? 0}</span>
+          </div>
           {accounts?.length ? (
-            <table>
-              <tbody>
-                {accounts.map((a) => (
-                  <tr key={a.id}>
-                    <td>
-                      {a.name}
-                      <div className="muted">{ACCOUNT_TYPES[a.type] ?? a.type} · {a.currency}</div>
-                    </td>
-                    <td className="num">{formatMoney(balances.get(a.id) ?? 0, a.currency, locale)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="account-list">
+              {accounts.map((a) => {
+                const t = ACCOUNT_TYPES[a.type] ?? ACCOUNT_TYPES.other;
+                const bal = balances.get(a.id) ?? 0;
+                return (
+                  <div className="account" key={a.id}>
+                    <span className={`chip-icon ${t.tone}`}><t.Icon /></span>
+                    <div className="account-info">
+                      <strong>{a.name}</strong>
+                      <span>{t.label} · {a.currency}</span>
+                    </div>
+                    <span className={`account-balance ${bal < 0 ? "neg" : ""}`}>
+                      {formatMoney(bal, a.currency, locale)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           ) : (
-            <p className="muted">Aucun compte pour l'instant.</p>
+            <div className="empty">
+              <span className="chip-icon"><IconWallet /></span>
+              <p><strong>Aucun compte pour l'instant</strong></p>
+              <p>Ajoutez votre premier compte pour commencer.</p>
+            </div>
           )}
-          <details style={{ marginTop: 12 }}>
-            <summary>Ajouter un compte</summary>
-            <ActionForm action={createAccount} style={{ marginTop: 10 }}>
-              <label>Nom<input name="name" required maxLength={80} /></label>
-              <label>
-                Type
-                <select name="type" defaultValue="checking">
-                  {Object.entries(ACCOUNT_TYPES).map(([v, l]) => (
-                    <option key={v} value={v}>{l}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Devise
-                <select name="currency" defaultValue={defaultCurrency}>
-                  {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
-                </select>
-              </label>
+          <details className="reveal" open={!accounts?.length}>
+            <summary><IconPlus /> Ajouter un compte</summary>
+            <ActionForm action={createAccount}>
+              <label>Nom<input name="name" required maxLength={80} placeholder="Ex. : Compte courant" /></label>
+              <div className="row-2">
+                <label>
+                  Type
+                  <select name="type" defaultValue="checking">
+                    {Object.entries(ACCOUNT_TYPES).map(([v, { label }]) => (
+                      <option key={v} value={v}>{label}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Devise
+                  <select name="currency" defaultValue={defaultCurrency}>
+                    {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
+                  </select>
+                </label>
+              </div>
               <label>
                 Solde initial
                 <input name="opening_balance" type="number" step="0.01" defaultValue="0" inputMode="decimal" />
               </label>
-              <button type="submit">Créer</button>
+              <button type="submit"><IconPlus /> Créer le compte</button>
             </ActionForm>
           </details>
         </section>
 
         <section className="card">
-          <h2>Nouvelle transaction</h2>
+          <div className="card-head">
+            <h2><span className="chip-icon income"><IconPlus /></span>Nouvelle transaction</h2>
+          </div>
           {accounts?.length ? (
             <ActionForm action={createTransaction}>
-              <label>
-                Type
-                <select name="kind" defaultValue="expense">
-                  <option value="expense">Dépense</option>
-                  <option value="income">Revenu</option>
-                </select>
-              </label>
-              <label>
-                Montant (dans la devise du compte)
-                <input name="amount" type="number" step="0.01" min="0.01" required inputMode="decimal" />
-              </label>
-              <label>
-                Compte
-                <select name="account_id" required>
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Catégorie
-                <select name="category_id" defaultValue="">
-                  <option value="">—</option>
-                  {categories?.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.kind === "income" ? "revenu" : "dépense"})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>Date<input name="occurred_on" type="date" defaultValue={today} required /></label>
-              <label>Description<input name="description" maxLength={200} /></label>
+              <div className="segmented" role="radiogroup" aria-label="Type">
+                <input type="radio" id="kind-expense" name="kind" value="expense" defaultChecked />
+                <label htmlFor="kind-expense" className="seg-expense"><IconArrowUp /> Dépense</label>
+                <input type="radio" id="kind-income" name="kind" value="income" />
+                <label htmlFor="kind-income" className="seg-income"><IconArrowDown /> Revenu</label>
+              </div>
+              <div className="row-2">
+                <label>
+                  Montant
+                  <input name="amount" type="number" step="0.01" min="0.01" required inputMode="decimal" placeholder="0,00" />
+                </label>
+                <label>Date<input name="occurred_on" type="date" defaultValue={today} required /></label>
+              </div>
+              <div className="row-2">
+                <label>
+                  Compte
+                  <select name="account_id" required>
+                    {accounts.map((a) => (
+                      <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Catégorie
+                  <select name="category_id" defaultValue="">
+                    <option value="">—</option>
+                    {categories?.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.kind === "income" ? "revenu" : "dépense"})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <label>Description<input name="description" maxLength={200} placeholder="Ex. : Courses du samedi" /></label>
               <button type="submit">Enregistrer</button>
             </ActionForm>
           ) : (
-            <p className="muted">Créez d'abord un compte.</p>
+            <div className="empty">
+              <span className="chip-icon income"><IconPlus /></span>
+              <p>Créez d'abord un compte pour saisir vos dépenses et revenus.</p>
+            </div>
           )}
         </section>
       </div>
 
-      <section className="card">
-        <h2>Dernières transactions</h2>
-        {transactions?.length ? (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Date</th><th>Description</th><th>Compte</th>
-                  <th className="num">Montant</th><th />
-                </tr>
-              </thead>
-              <tbody>
-                {transactions.map((t) => {
-                  const cat = (t.categories as unknown as { name: string } | null)?.name;
-                  const account = accountById.get(t.account_id);
-                  return (
-                    <tr key={t.id}>
-                      <td>{t.occurred_on}</td>
-                      <td>
-                        {t.description || "—"}
-                        {cat && <div className="muted">{cat}</div>}
-                      </td>
-                      <td>{account?.name ?? "Compte archivé"}</td>
-                      <td className={`num ${t.kind}`}>
-                        {t.kind === "income" ? "+" : "−"}
-                        {formatMoney(t.amount, account?.currency ?? defaultCurrency, locale)}
-                      </td>
-                      <td className="num">
+      <section className="card" style={{ marginTop: 20 }}>
+        <div className="card-head">
+          <h2><span className="chip-icon ai"><IconList /></span>Dernières transactions</h2>
+        </div>
+        {groups.length ? (
+          <ul className="tx-list">
+            {groups.map((g) => (
+              <li key={g.day}>
+                <div className="tx-day">{dayLabel(g.day)}</div>
+                <ul className="tx-list">
+                  {g.items.map((t) => {
+                    const cat = (t.categories as unknown as { name: string } | null)?.name;
+                    const account = accountById.get(t.account_id);
+                    const title = t.description || cat || (t.kind === "income" ? "Revenu" : "Dépense");
+                    const [bg, fg] = toneFor(cat ?? title);
+                    return (
+                      <li className="tx" key={t.id}>
+                        <span className="tx-avatar" style={{ background: bg, color: fg }} aria-hidden="true">
+                          {(cat ?? title).slice(0, 1).toUpperCase()}
+                        </span>
+                        <div className="tx-main">
+                          <strong>{title}</strong>
+                          <span>{[cat, account?.name ?? "Compte archivé"].filter(Boolean).join(" · ")}</span>
+                        </div>
+                        <span className={`tx-amount ${t.kind}`}>
+                          {t.kind === "income" ? "+" : "−"}
+                          {formatMoney(t.amount, account?.currency ?? defaultCurrency, locale)}
+                        </span>
                         <ActionForm action={deleteTransaction} className="">
                           <input type="hidden" name="id" value={t.id} />
-                          <button type="submit" className="secondary" aria-label="Supprimer">✕</button>
+                          <button type="submit" className="tx-del" aria-label="Supprimer" title="Supprimer">
+                            <IconX />
+                          </button>
                         </ActionForm>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </li>
+            ))}
+          </ul>
         ) : (
-          <p className="muted">Aucune transaction.</p>
+          <div className="empty">
+            <span className="chip-icon ai"><IconList /></span>
+            <p><strong>Aucune transaction</strong></p>
+            <p>Vos dépenses et revenus apparaîtront ici.</p>
+          </div>
         )}
       </section>
     </>
