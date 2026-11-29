@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import type { ActionState } from "@/components/action-form";
 import { requireUser } from "@/lib/auth";
+import { transactionErrorMessage } from "@/lib/db-errors";
 import { getDict } from "@/lib/i18n/server";
 import { transactionSchema } from "@/lib/schemas";
 
@@ -27,7 +28,7 @@ export async function addTransaction(_prev: AddState, formData: FormData): Promi
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const { error } = await supabase.from("transactions").insert({ ...parsed.data, user_id: user.id });
-  if (error) return { error: error.code === "23503" ? e.accountOrCategoryNotFound : e.transactionFailed };
+  if (error) return { error: transactionErrorMessage(error, e) };
 
   revalidatePath("/dashboard");
   return { ok: true, notice: quickAdd.saved, at: Date.now() };

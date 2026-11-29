@@ -2,7 +2,7 @@
 // par l'OCR (src/lib/ocr.ts). Règles simples et déterministes, testées sur
 // tests/fixtures/receipts. Aucune donnée n'est envoyée à l'extérieur.
 
-export type CategoryOption = { name: string; kind: "income" | "expense" };
+export type CategoryOption = { name: string; kind: "income" | "expense"; key?: string | null };
 
 export type ReceiptExtraction = {
   is_document: boolean;
@@ -88,12 +88,12 @@ const INCOME = [
   "remboursement recu", "اجرة", "أجرة", "راتب",
 ];
 
-/** Groupes de catégories : candidats (catégories par défaut, puis anciennes) et mots-clés. */
-const CATEGORY_RULES: { kind: "income" | "expense"; names: string[]; words: string[] }[] = [
-  { kind: "income", names: ["Salaire"], words: ["salaire", "bulletin de paie", "paie ", "اجرة", "أجرة", "راتب"] },
+/** Groupes de catégories : clés des catégories par défaut visées (par ordre de préférence) et mots-clés. */
+const CATEGORY_RULES: { kind: "income" | "expense"; keys: string[]; words: string[] }[] = [
+  { kind: "income", keys: ["salary"], words: ["salaire", "bulletin de paie", "paie ", "اجرة", "أجرة", "راتب"] },
   {
     kind: "expense",
-    names: ["Courses & hanout", "Alimentation"],
+    keys: ["groceries"],
     words: [
       "supermarche", "hypermarche", "epicerie", "hanout", "superette", "marjane", "carrefour", "acima", "bim ",
       "aswak", "label vie", "lait", "pain", "sucre", "huile", "farine", "legumes", "محلبة", "بقالة", "حانوت",
@@ -102,22 +102,22 @@ const CATEGORY_RULES: { kind: "income" | "expense"; names: string[]; words: stri
   },
   {
     kind: "expense",
-    names: ["Loisirs & sorties", "Loisirs"],
+    keys: ["leisure"],
     words: ["cafe", "restaurant", "snack", "pizz", "glacier", "patisserie", "jus ", "msemen", "table ", "cinema", "مقهى", "مطعم"],
   },
   {
     kind: "expense",
-    names: ["Santé & pharmacie", "Santé"],
+    keys: ["health"],
     words: ["pharmacie", "clinique", "cabinet", "medecin", "docteur", "laboratoire", "doliprane", "vitamine", "صيدلية", "مصحة", "دواء"],
   },
   {
     kind: "expense",
-    names: ["Eau & électricité", "Factures"],
+    keys: ["utilities", "bills"],
     words: ["electricite", "d'eau", "eau et", "kwh", "regie", "lydec", "redal", "amendis", "onee", "compteur", "ماء", "كهرباء"],
   },
   {
     kind: "expense",
-    names: ["Transport & carburant", "Transport"],
+    keys: ["transport"],
     words: [
       "station", "carburant", "gasoil", "gazole", "essence", "sans plomb", "afriquia", "shell", "petrom", "pompe",
       "peage", "autoroute", "taxi", "tramway", "oncf", "بنزين", "محطة", "وقود",
@@ -125,11 +125,11 @@ const CATEGORY_RULES: { kind: "income" | "expense"; names: string[]; words: stri
   },
   {
     kind: "expense",
-    names: ["Téléphone & internet", "Factures"],
+    keys: ["phone", "bills"],
     words: ["maroc telecom", "iam ", "inwi", "orange", "recharge", "forfait", "internet", "fibre", "اتصالات"],
   },
-  { kind: "expense", names: ["Loyer / crédit logement", "Logement"], words: ["loyer", "syndic", "كراء"] },
-  { kind: "expense", names: ["Scolarité & enfants"], words: ["ecole", "scolarite", "college", "lycee", "fournitures", "librairie", "مدرسة"] },
+  { kind: "expense", keys: ["housing"], words: ["loyer", "syndic", "كراء"] },
+  { kind: "expense", keys: ["school"], words: ["ecole", "scolarite", "college", "lycee", "fournitures", "librairie", "مدرسة"] },
 ];
 
 // ---------------------------------------------------------------------------
@@ -231,13 +231,14 @@ export function parseReceiptText(
           : "unknown";
 
   // --- Catégorie -------------------------------------------------------------
-  const available = new Set(categories.filter((c) => c.kind === kind).map((c) => c.name));
+  // Par CLÉ : la catégorie est retrouvée même si la personne l'a renommée.
+  const byKey = new Map(categories.filter((c) => c.kind === kind && c.key).map((c) => [c.key!, c.name]));
   let category: string | null = null;
   let best = 0;
   for (const rule of CATEGORY_RULES) {
     if (rule.kind !== kind) continue;
     const score = rule.words.filter((w) => ` ${all} `.includes(w)).length;
-    const name = rule.names.find((n) => available.has(n));
+    const name = rule.keys.map((k) => byKey.get(k)).find(Boolean);
     if (name && score > best) {
       best = score;
       category = name;

@@ -40,7 +40,7 @@ export async function scanReceipt(formData: FormData): Promise<ScanResult> {
   if (photo.size > MAX_BYTES) return { error: r.tooBig };
 
   const [{ data: categories }, { data: accounts }, { data: last }] = await Promise.all([
-    supabase.from("categories").select("id, name, kind").eq("user_id", user.id),
+    supabase.from("categories").select("id, name, kind, key").eq("user_id", user.id).eq("hidden", false),
     supabase.from("accounts").select("id, type, currency").eq("user_id", user.id).eq("archived", false),
     supabase.from("transactions").select("account_id").eq("user_id", user.id).order("created_at", { ascending: false }).limit(1),
   ]);
@@ -50,7 +50,7 @@ export async function scanReceipt(formData: FormData): Promise<ScanResult> {
   try {
     extraction = await readReceipt(
       Buffer.from(await photo.arrayBuffer()),
-      (categories ?? []).map((c) => ({ name: c.name, kind: c.kind as "income" | "expense" })),
+      (categories ?? []).map((c) => ({ name: c.name, kind: c.kind as "income" | "expense", key: c.key })),
     );
   } catch (e) {
     console.error("receipt scan failed:", e instanceof Error ? e.message : e);

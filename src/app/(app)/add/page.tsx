@@ -18,7 +18,8 @@ export default async function AddPage({ searchParams }: { searchParams: Promise<
       .eq("user_id", user.id)
       .eq("archived", false)
       .order("created_at"),
-    supabase.from("categories").select("id, name, kind").eq("user_id", user.id),
+    // Les catégories masquées ne sont plus proposées (elles restent sur les anciennes transactions).
+    supabase.from("categories").select("id, name, kind, key").eq("user_id", user.id).eq("hidden", false),
     supabase
       .from("transactions")
       .select("account_id, category_id")
@@ -41,7 +42,7 @@ export default async function AddPage({ searchParams }: { searchParams: Promise<
   const usage = new Map<string, number>();
   for (const r of recent ?? []) if (r.category_id) usage.set(r.category_id, (usage.get(r.category_id) ?? 0) + 1);
   const sorted = (categories ?? [])
-    .map((c) => ({ id: c.id, kind: c.kind as "income" | "expense", label: categoryName(t, c.name), uses: usage.get(c.id) ?? 0 }))
+    .map((c) => ({ id: c.id, kind: c.kind as "income" | "expense", label: categoryName(t, c.name, c.key), uses: usage.get(c.id) ?? 0 }))
     .sort((a, b) => b.uses - a.uses || a.label.localeCompare(b.label));
 
   return (

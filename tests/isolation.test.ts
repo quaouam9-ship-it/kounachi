@@ -76,7 +76,7 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
   });
 
   const privateTables = [
-    "accounts", "categories", "transactions", "budgets", "goals",
+    "accounts", "categories", "transactions", "budgets", "goals", "darets", "debts",
     "ai_conversations", "ai_messages", "profiles", "user_settings",
   ];
 
@@ -129,6 +129,43 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
     const anon = createClient(url!, anonKey!, opts);
     const { data, error } = await anon.from("transactions").select("*");
     expect(error !== null || (data ?? []).length === 0).toBe(true);
+  });
+
+  // --- Édition, archivage, catégories (lot A) ---------------------------------
+  it("maman ne peut ni renommer ni masquer mes catégories", async () => {
+    const { data } = await mom.client
+      .from("categories").update({ name: "piraté", hidden: true }).eq("user_id", me.id).select();
+    expect(data).toEqual([]);
+    const { data: mine } = await me.client.from("categories").select("name, hidden").eq("key", "groceries").single();
+    expect(mine).toEqual({ name: "Courses & hanout", hidden: false });
+  });
+
+  it("personne ne peut modifier la clé ou le type d'une catégorie", async () => {
+    const { error: keyError } = await me.client.from("categories").update({ key: "salary" }).eq("key", "groceries");
+    expect(keyError?.code).toBe("42501");
+    const { error: kindError } = await me.client.from("categories").update({ kind: "income" }).eq("key", "groceries");
+    expect(kindError?.code).toBe("42501");
+  });
+
+  it("maman ne peut pas archiver mon compte", async () => {
+    const { data } = await mom.client.from("accounts").update({ archived: true }).eq("id", myAccountId).select();
+    expect(data).toEqual([]);
+  });
+
+  it("une dépense ne peut pas recevoir une catégorie de revenu", async () => {
+    const { data: salary } = await me.client.from("categories").select("id").eq("key", "salary").single();
+    const { error } = await me.client
+      .from("transactions")
+      .insert({ user_id: me.id, account_id: myAccountId, kind: "expense", amount: 5, category_id: salary!.id });
+    expect(error?.message).toContain("category_kind_mismatch");
+  });
+
+  it("aucune nouvelle opération dans un compte archivé", async () => {
+    const { data: old } = await me.client
+      .from("accounts").insert({ user_id: me.id, name: "Ancien", archived: true }).select("id").single();
+    const { error } = await me.client
+      .from("transactions").insert({ user_id: me.id, account_id: old!.id, kind: "expense", amount: 5 });
+    expect(error?.message).toContain("account_archived");
   });
 
   it("supprimer le compte de maman n'affecte pas mes données", async () => {

@@ -10,12 +10,12 @@ import {
 } from "../src/lib/receipt-core";
 
 const CATS = [
-  { name: "Salaire", kind: "income" as const },
-  { name: "Autres revenus", kind: "income" as const },
-  { name: "Courses & hanout", kind: "expense" as const },
-  { name: "Loisirs & sorties", kind: "expense" as const },
-  { name: "Eau & électricité", kind: "expense" as const },
-  { name: "Transport & carburant", kind: "expense" as const },
+  { name: "Salaire", kind: "income" as const, key: "salary" },
+  { name: "Autres revenus", kind: "income" as const, key: "other_income" },
+  { name: "Courses & hanout", kind: "expense" as const, key: "groceries" },
+  { name: "Loisirs & sorties", kind: "expense" as const, key: "leisure" },
+  { name: "Eau & électricité", kind: "expense" as const, key: "utilities" },
+  { name: "Transport & carburant", kind: "expense" as const, key: "transport" },
 ];
 
 describe("lecture des montants et des dates", () => {
@@ -63,6 +63,15 @@ describe("parseReceiptText", () => {
       digitsText: "28/11/2026\n14,00\n12,00\n10,00\n36,00",
     });
     expect(r).toMatchObject({ total: 36, date: "2026-11-28", category: "Courses & hanout", confidence: "medium" });
+  });
+  it("catégorie renommée par la personne : toujours retrouvée grâce à sa clé", () => {
+    const renamed = CATS.map((c) => (c.key === "groceries" ? { ...c, name: "Mes courses" } : c));
+    const r = parseReceiptText("SUPERMARCHÉ AL AMANE\nLe 27/11/2026\nLAIT 15,00\nPAIN 4,80\nTOTAL 19,80", renamed);
+    expect(r.category).toBe("Mes courses");
+  });
+  it("catégorie créée par la personne avec un nom par défaut mais sans clé : pas choisie par erreur", () => {
+    const r = parseReceiptText("PHARMACIE IBN SINA\nLe 20/11/2026\nNET A PAYER 52,30", [{ name: "Santé & pharmacie", kind: "expense" }]);
+    expect(r.category).toBeNull();
   });
   it("aucun montant : ce n'est pas un document, rien n'est inventé", () => {
     const r = parseReceiptText("Liste de courses\n- tomates\n- pain", CATS);

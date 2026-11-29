@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-form";
 import { requireUser } from "@/lib/auth";
+import { transactionErrorMessage } from "@/lib/db-errors";
 import { localDate } from "@/lib/format";
 import { fmt } from "@/lib/i18n/dict";
 import { getDict } from "@/lib/i18n/server";
@@ -21,17 +22,24 @@ function refresh() {
 
 const optionalAccount = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.uuid().optional());
 
-async function categoryId(supabase: SupabaseClient, userId: string, name: string) {
-  const { data } = await supabase.from("categories").select("id").eq("user_id", userId).eq("name", name).maybeSingle();
+/** Catégorie par défaut retrouvée par sa CLÉ (fiable même si la personne l'a renommée). */
+async function categoryId(supabase: SupabaseClient, userId: string, key: string, kind: "income" | "expense") {
+  const { data } = await supabase
+    .from("categories")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("key", key)
+    .eq("kind", kind)
+    .maybeSingle();
   return (data?.id as string | undefined) ?? null;
 }
 
 async function recordTransaction(
   supabase: SupabaseClient,
   userId: string,
-  tx: { account_id: string; kind: "income" | "expense"; amount: number; description: string; category: string },
+  tx: { account_id: string; kind: "income" | "expense"; amount: number; description: string; categoryKey: string },
 ) {
-  const category_id = await categoryId(supabase, userId, tx.category);
+  const category_id = await categoryId(supabase, userId, tx.categoryKey, tx.kind);
   return supabase.from("transactions").insert({
     user_id: userId,
     account_id: tx.account_id,
@@ -102,9 +110,9 @@ export async function payDaret(_prev: ActionState, formData: FormData): Promise<
       kind: "expense",
       amount: Number(daret.contribution),
       description: fmt(t.carnet.txContribution, { name: daret.name }),
-      category: "Cotisation daret",
+      categoryKey: "daret_contribution",
     });
-    if (error) return { error: t.errors.transactionFailed };
+    if (error) return { error: transactionErrorMessage(error, t.errors) };
   }
   const { error } = await supabase
     .from("darets")
@@ -130,9 +138,9 @@ export async function receiveDaret(_prev: ActionState, formData: FormData): Prom
       kind: "income",
       amount: Number(daret.contribution) * daret.members,
       description: fmt(t.carnet.txPot, { name: daret.name }),
-      category: "Daret reçue",
+      categoryKey: "daret_received",
     });
-    if (error) return { error: t.errors.transactionFailed };
+    if (error) return { error: transactionErrorMessage(error, t.errors) };
   }
   const { error } = await supabase.from("darets").update({ received: true }).eq("id", daret.id).eq("user_id", user.id);
   if (error) return { error: t.errors.saveFailed };
@@ -203,9 +211,9 @@ export async function repayDebt(_prev: ActionState, formData: FormData): Promise
       kind: iOwe ? "expense" : "income",
       amount: amount.data,
       description: fmt(t.carnet.txRepay, { person: debt.person }),
-      category: iOwe ? "Crédit / remboursement" : "Autres revenus",
+      categoryKey: iOwe ? "loan" : "other_income",
     });
-    if (error) return { error: t.errors.transactionFailed };
+    if (error) return { error: transactionErrorMessage(error, t.errors) };
   }
   const paid = Math.min(Number(debt.amount), Number(debt.paid) + amount.data);
   const { error } = await supabase.from("debts").update({ paid }).eq("id", debt.id).eq("user_id", user.id);

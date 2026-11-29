@@ -84,7 +84,7 @@ export default async function DashboardPage() {
     supabase.from("debts").select("person, direction, amount, paid, due_date").eq("user_id", user.id),
     supabase
       .from("transactions")
-      .select("id, account_id, kind, amount, occurred_on, description, categories(name)")
+      .select("id, account_id, kind, amount, occurred_on, description, categories(name, key)")
       .eq("user_id", user.id)
       .order("occurred_on", { ascending: false })
       .order("created_at", { ascending: false })
@@ -332,8 +332,9 @@ export default async function DashboardPage() {
                 <div className="tx-day">{dayLabel(g.day)}</div>
                 <ul className="tx-list">
                   {g.items.map((tx) => {
-                    const rawCat = (tx.categories as unknown as { name: string } | null)?.name;
-                    const cat = rawCat ? categoryName(t, rawCat) : undefined;
+                    const catRow = tx.categories as unknown as { name: string; key: string | null } | null;
+                    const rawCat = catRow?.name;
+                    const cat = catRow ? categoryName(t, catRow.name, catRow.key) : undefined;
                     const account = accountById.get(tx.account_id);
                     const title = tx.description || cat || (tx.kind === "income" ? t.dashboard.income : t.dashboard.expense);
                     const [bg, fg] = toneFor(rawCat ?? title);

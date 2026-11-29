@@ -143,6 +143,8 @@ export const fr = {
     passwordWrong: "Mot de passe incorrect.",
     typeToConfirm: "Tapez {word} pour confirmer.",
     accountDeleteFailed: "La suppression a échoué. Réessayez.",
+    categoryKindMismatch: "Cette catégorie ne correspond pas au type (dépense / revenu).",
+    accountArchived: "Ce compte est archivé : choisissez un autre compte.",
   },
   assistant: {
     title: "Assistant financier",
@@ -552,6 +554,8 @@ export const ar: Dict = {
     passwordWrong: "كلمة المرور غير صحيحة.",
     typeToConfirm: "اكتب {word} للتأكيد.",
     accountDeleteFailed: "فشل الحذف. حاول مرة أخرى.",
+    categoryKindMismatch: "هذه الفئة لا تطابق النوع (مصروف / مدخول).",
+    accountArchived: "هذا الحساب مؤرشف: اختر حساباً آخر.",
   },
   assistant: {
     title: "المساعد المالي",
@@ -799,9 +803,13 @@ export function fmt(text: string, vars: Record<string, string | number>) {
   return text.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
 }
 
-/** Nom d'une catégorie dans la langue de l'interface. */
-export function categoryName(t: Dict, name: string) {
-  return t.categories[name] ?? name;
+/**
+ * Nom d'une catégorie dans la langue de l'interface. Seules les catégories par
+ * défaut (avec une clé) et non renommées sont traduites ; un nom choisi par la
+ * personne s'affiche toujours tel quel.
+ */
+export function categoryName(t: Dict, name: string, key?: string | null) {
+  return key ? (t.categories[name] ?? name) : name;
 }
 
 export function intlLocale(lang: Lang) {

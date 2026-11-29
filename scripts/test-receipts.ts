@@ -11,14 +11,18 @@ const TODAY = "2026-11-29";
 
 // Catégories créées par défaut pour un nouveau compte (migration 20261130000000_morocco.sql).
 const CATEGORIES: CategoryOption[] = [
-  ["Salaire", "income"], ["Commerce / freelance", "income"], ["Argent reçu de la famille", "income"],
-  ["Transferts de l'étranger", "income"], ["Daret reçue", "income"], ["Autres revenus", "income"],
-  ["Loyer / crédit logement", "expense"], ["Courses & hanout", "expense"], ["Eau & électricité", "expense"],
-  ["Téléphone & internet", "expense"], ["Transport & carburant", "expense"], ["Santé & pharmacie", "expense"],
-  ["Scolarité & enfants", "expense"], ["Aide à la famille", "expense"], ["Zakat & sadaqa", "expense"],
-  ["Ramadan & Aïd", "expense"], ["Mariages & fêtes", "expense"], ["Cotisation daret", "expense"],
-  ["Crédit / remboursement", "expense"], ["Loisirs & sorties", "expense"], ["Autres dépenses", "expense"],
-].map(([name, kind]) => ({ name, kind: kind as "income" | "expense" }));
+  ["Salaire", "income", "salary"], ["Commerce / freelance", "income", "business"],
+  ["Argent reçu de la famille", "income", "family_received"], ["Transferts de l'étranger", "income", "transfers_abroad"],
+  ["Daret reçue", "income", "daret_received"], ["Autres revenus", "income", "other_income"],
+  ["Loyer / crédit logement", "expense", "housing"], ["Courses & hanout", "expense", "groceries"],
+  ["Eau & électricité", "expense", "utilities"], ["Téléphone & internet", "expense", "phone"],
+  ["Transport & carburant", "expense", "transport"], ["Santé & pharmacie", "expense", "health"],
+  ["Scolarité & enfants", "expense", "school"], ["Aide à la famille", "expense", "family_help"],
+  ["Zakat & sadaqa", "expense", "zakat"], ["Ramadan & Aïd", "expense", "ramadan_aid"],
+  ["Mariages & fêtes", "expense", "celebrations"], ["Cotisation daret", "expense", "daret_contribution"],
+  ["Crédit / remboursement", "expense", "loan"], ["Loisirs & sorties", "expense", "leisure"],
+  ["Autres dépenses", "expense", "other_expense"],
+].map(([name, kind, key]) => ({ name, kind: kind as "income" | "expense", key }));
 
 type Expected = {
   file: string;
