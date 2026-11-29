@@ -27,6 +27,16 @@ Fichiers clés :
 - `tests/isolation.test.ts` — tests de bout en bout via l'API réelle (17 tests)
 - `src/lib/auth.ts`, `src/middleware.ts` — vérifications côté serveur
 
+## Adapté au Maroc
+
+- Dirham par défaut (affiché « DH »), dates et « ce mois-ci » à l'heure de Casablanca.
+- Types de comptes **Daret (tontine)** et **Wallet mobile**.
+- Catégories par défaut : courses & hanout, eau & électricité, aide à la famille,
+  zakat & sadaqa, Ramadan & Aïd, mariages & fêtes, cotisation daret, transferts de l'étranger…
+  (pour les comptes créés après la migration `20261130000000_morocco.sql`).
+- L'assistant connaît le contexte marocain (Aïd, rentrée, zakat, daret) et répond en
+  français, en darija ou en arabe selon la langue de la question.
+
 ## Mise en route
 
 1. Copier `.env.example` en `.env.local` et remplir les clés.

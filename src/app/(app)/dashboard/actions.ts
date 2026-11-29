@@ -15,7 +15,7 @@ const uuid = z.uuid();
 
 const accountSchema = z.object({
   name: z.string().trim().min(1, "Donnez un nom au compte.").max(80, "Nom trop long (80 max)."),
-  type: z.enum(["checking", "savings", "credit", "cash", "investment", "other"]),
+  type: z.enum(["checking", "savings", "credit", "cash", "investment", "mobile_wallet", "daret", "other"]),
   currency: z.enum(CURRENCIES, "Devise non prise en charge."),
   opening_balance: z.coerce
     .number("Solde initial invalide.")

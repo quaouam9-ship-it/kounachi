@@ -66,7 +66,16 @@ export const IconCard = (p: P) => (
 export const IconCash = (p: P) => (
   <Svg {...p}><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01M18 12h.01" /></Svg>
 );
-export const IconChart = (p: P) => (
+export const IconPhone = (p: P) => (
+  <Svg {...p}><rect x="6" y="2" width="12" height="20" rx="2.5" /><path d="M11 18h2" /></Svg>
+);
+export const IconCircleUsers = (p: P) => (
+  <Svg {...p}>
+    <circle cx="12" cy="5" r="2" /><circle cx="5" cy="16" r="2" /><circle cx="19" cy="16" r="2" />
+    <path d="M9.5 6.5 6.5 14M14.5 6.5l3 7.5M7 17.5h10" />
+  </Svg>
+);
+export const IconChart =(p: P) => (
   <Svg {...p}><path d="M3 3v18h18" /><path d="M7 15l4-4 3 3 5-6" /></Svg>
 );
 export const IconPlus = (p: P) => (

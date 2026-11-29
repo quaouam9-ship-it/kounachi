@@ -15,8 +15,10 @@ const ERRORS: Record<string, string> = {
 
 const SUGGESTIONS = [
   "Où part mon argent ce mois-ci ?",
-  "Comment épargner 100 € de plus par mois ?",
-  "Résume mes finances en 3 points",
+  "Combien mettre de côté chaque mois pour l'Aïd ?",
+  "Aide-moi à calculer ma zakat",
+  "Prépare mon budget pour Ramadan",
+  "Chhal sreft had chhar ?",
 ];
 
 export default async function AssistantPage({
@@ -95,7 +97,7 @@ export default async function AssistantPage({
             <div className="empty" style={{ margin: "auto" }}>
               <span className="chip-icon ai"><IconSparkles /></span>
               <p><strong>Posez une question sur vos finances</strong></p>
-              <p>Dépenses, budget, épargne : l'assistant analyse vos comptes pour vous.</p>
+              <p>Dépenses, budget, épargne, zakat, Aïd : l'assistant analyse vos comptes. Il comprend aussi la darija.</p>
               <div className="suggestions">
                 {SUGGESTIONS.map((s) => (
                   <form key={s} action={sendMessage}>
@@ -114,7 +116,7 @@ export default async function AssistantPage({
             name="message"
             required
             maxLength={4000}
-            placeholder="Ex. : Où sont passées mes dépenses ce mois-ci ?"
+            placeholder="Posez votre question en français, en darija ou en arabe…"
             aria-label="Votre message"
           />
           {error && ERRORS[error] && <p className="error" role="alert">{ERRORS[error]}</p>}

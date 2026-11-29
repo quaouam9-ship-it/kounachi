@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { IconDownload, IconLock, IconShield, IconSliders, IconTrash } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
-import { CURRENCIES } from "@/lib/format";
+import { CURRENCIES, DEFAULT_CURRENCY } from "@/lib/format";
 import { updatePreferences } from "./actions";
 import { DeleteAccountForm } from "./delete-account-form";
 import { MfaSection } from "./mfa-section";
@@ -41,7 +41,7 @@ export default async function SettingsPage({
             </label>
             <label>
               Devise par défaut des nouveaux comptes
-              <select name="currency" defaultValue={settings?.currency ?? "EUR"}>
+              <select name="currency" defaultValue={settings?.currency ?? DEFAULT_CURRENCY}>
                 {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
               </select>
             </label>

@@ -6,14 +6,16 @@ import {
   IconCard,
   IconCash,
   IconChart,
+  IconCircleUsers,
   IconList,
+  IconPhone,
   IconPiggy,
   IconPlus,
   IconWallet,
   IconX,
 } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
-import { CURRENCIES, formatMoney } from "@/lib/format";
+import { CURRENCIES, DEFAULT_CURRENCY, formatMoney, localDate, localHour } from "@/lib/format";
 import { createAccount, createTransaction, deleteTransaction } from "./actions";
 
 const ACCOUNT_TYPES: Record<string, { label: string; Icon: typeof IconBank; tone: string }> = {
@@ -22,6 +24,8 @@ const ACCOUNT_TYPES: Record<string, { label: string; Icon: typeof IconBank; tone
   credit: { label: "Carte de crédit", Icon: IconCard, tone: "expense" },
   cash: { label: "Espèces", Icon: IconCash, tone: "income" },
   investment: { label: "Investissement", Icon: IconChart, tone: "ai" },
+  mobile_wallet: { label: "Wallet mobile", Icon: IconPhone, tone: "" },
+  daret: { label: "Daret (tontine)", Icon: IconCircleUsers, tone: "gold" },
   other: { label: "Autre", Icon: IconWallet, tone: "" },
 };
 
@@ -43,9 +47,7 @@ function toneFor(name: string) {
 }
 
 function greeting() {
-  const hour = Number(
-    new Intl.DateTimeFormat("fr-FR", { hour: "numeric", hour12: false, timeZone: "Europe/Paris" }).format(new Date()),
-  );
+  const hour = localHour();
   return hour < 5 || hour >= 18 ? "Bonsoir" : "Bonjour";
 }
 
@@ -80,7 +82,7 @@ export default async function DashboardPage() {
     supabase.from("transactions").select("account_id, kind, amount, occurred_on").eq("user_id", user.id),
   ]);
 
-  const defaultCurrency = settings?.currency ?? "EUR";
+  const defaultCurrency = settings?.currency ?? DEFAULT_CURRENCY;
   const locale = settings?.locale ?? "fr-FR";
   const name = profile?.display_name || user.email?.split("@")[0] || "";
 
@@ -106,7 +108,9 @@ export default async function DashboardPage() {
   const [mainCurrency, mainTotal] = sortedTotals[0];
 
   // Ce mois-ci, dans la devise principale affichée.
-  const month = new Date().toISOString().slice(0, 7);
+  const today = localDate();
+  const yesterday = localDate(-1);
+  const month = today.slice(0, 7);
   let monthIncome = 0;
   let monthExpense = 0;
   for (const t of allTx ?? []) {
@@ -116,12 +120,10 @@ export default async function DashboardPage() {
     else monthExpense += Number(t.amount);
   }
   const savingsRate = monthIncome > 0 ? Math.round(((monthIncome - monthExpense) / monthIncome) * 100) : null;
-  const monthName = new Intl.DateTimeFormat("fr-FR", { month: "long" }).format(new Date());
+  const monthName = new Intl.DateTimeFormat("fr-FR", { month: "long", timeZone: "UTC" }).format(new Date(`${month}-15T00:00:00Z`));
 
   // Transactions regroupées par jour.
   const dayFormat = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-  const today = new Date().toISOString().slice(0, 10);
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   const dayLabel = (d: string) =>
     d === today ? "Aujourd'hui" : d === yesterday ? "Hier" : dayFormat.format(new Date(`${d}T00:00:00Z`));
   const groups: { day: string; items: NonNullable<typeof transactions> }[] = [];
@@ -198,7 +200,7 @@ export default async function DashboardPage() {
           <details className="reveal" open={!accounts?.length}>
             <summary><IconPlus /> Ajouter un compte</summary>
             <ActionForm action={createAccount}>
-              <label>Nom<input name="name" required maxLength={80} placeholder="Ex. : Compte courant" /></label>
+              <label>Nom<input name="name" required maxLength={80} placeholder="Ex. : CIH, Attijariwafa, Daret du quartier" /></label>
               <div className="row-2">
                 <label>
                   Type
@@ -264,7 +266,7 @@ export default async function DashboardPage() {
                   </select>
                 </label>
               </div>
-              <label>Description<input name="description" maxLength={200} placeholder="Ex. : Courses du samedi" /></label>
+              <label>Description<input name="description" maxLength={200} placeholder="Ex. : Courses chez le hanout" /></label>
               <button type="submit">Enregistrer</button>
             </ActionForm>
           ) : (
