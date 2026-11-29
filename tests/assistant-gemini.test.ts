@@ -63,14 +63,48 @@ describe("askGemini", () => {
     expect(await askGemini([{ role: "user", content: "?" }], "{}", "k")).toMatch(/reformuler/);
   });
 
-  it("quota gratuit atteint : erreur explicite, sans recopier le corps de la réponse", async () => {
-    mockFetch(429, { error: { message: "détail interne" } });
-    await expect(askGemini([{ role: "user", content: "?" }], "{}", "k")).rejects.toThrow("quota gratuit atteint (429)");
+  it("quota gratuit atteint partout : 2 essais par modèle puis erreur explicite, sans le corps de la réponse", async () => {
+    const calls = mockFetch(429, { error: { message: "détail interne" } });
+    await expect(askGemini([{ role: "user", content: "?" }], "{}", "k", { retryDelayMs: 0 })).rejects.toThrow(
+      "quota gratuit atteint (429)",
+    );
+    expect(calls).toHaveLength(4);
+    expect(calls.map((c) => c.url.split("/models/")[1])).toEqual([
+      "gemini-flash-latest:generateContent",
+      "gemini-flash-latest:generateContent",
+      "gemini-flash-lite-latest:generateContent",
+      "gemini-flash-lite-latest:generateContent",
+    ]);
   });
 
-  it("autre erreur HTTP : statut seulement", async () => {
-    mockFetch(403, { error: { message: "API key not valid" } });
-    await expect(askGemini([{ role: "user", content: "?" }], "{}", "k")).rejects.toThrow(/^Gemini : erreur HTTP 403$/);
+  it("clé invalide (403) : pas de nouvel essai, statut seulement", async () => {
+    const calls = mockFetch(403, { error: { message: "API key not valid" } });
+    await expect(askGemini([{ role: "user", content: "?" }], "{}", "k", { retryDelayMs: 0 })).rejects.toThrow(
+      /^Gemini : erreur HTTP 403$/,
+    );
+    expect(calls).toHaveLength(1);
+  });
+
+  it("modèle surchargé (503) : bascule sur le modèle de secours", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      urls.push(url);
+      return url.includes("flash-lite")
+        ? new Response(JSON.stringify(reply([{ text: "Réponse de secours" }])), { status: 200 })
+        : new Response("{}", { status: 503 });
+    }));
+    expect(await askGemini([{ role: "user", content: "?" }], "{}", "k", { retryDelayMs: 0 })).toBe("Réponse de secours");
+    expect(urls).toHaveLength(3);
+  });
+
+  it("délai dépassé : nouvel essai", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      if (n++ === 0) throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+      return new Response(JSON.stringify(reply([{ text: "ok" }])), { status: 200 });
+    }));
+    expect(await askGemini([{ role: "user", content: "?" }], "{}", "k", { retryDelayMs: 0 })).toBe("ok");
+    expect(n).toBe(2);
   });
 });
 

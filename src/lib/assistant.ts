@@ -118,27 +118,63 @@ type GeminiResponse = {
   promptFeedback?: { blockReason?: string };
 };
 
-export async function askGemini(history: Turn[], financialContext: string, apiKey: string): Promise<string> {
+// Modèle de secours : quota gratuit distinct, moins souvent surchargé.
+const GEMINI_FALLBACK_MODEL = "gemini-flash-lite-latest";
+// Erreurs passagères côté Google (surcharge, quota du modèle, panne) : on réessaie
+// puis on bascule sur le modèle de secours. 400 / 403 (clé invalide) : inutile.
+const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+
+class GeminiHttpError extends Error {
+  constructor(readonly status: number) {
+    // Statut seulement : le corps d'erreur n'est pas recopié dans les journaux.
+    super(status === 429 ? "Gemini : quota gratuit atteint (429)" : `Gemini : erreur HTTP ${status}`);
+  }
+}
+
+export async function askGemini(
+  history: Turn[],
+  financialContext: string,
+  apiKey: string,
+  opts: { retryDelayMs?: number } = {},
+): Promise<string> {
+  const body = JSON.stringify({
+    systemInstruction: {
+      parts: [{ text: `${SYSTEM_PROMPT}\n\nDonnées financières de l'utilisateur (JSON) :\n${financialContext}` }],
+    },
+    contents: history.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+    generationConfig: { maxOutputTokens: 4096 },
+  });
+  const models = [...new Set([GEMINI_MODEL, GEMINI_FALLBACK_MODEL])];
+  const delay = opts.retryDelayMs ?? 1500;
+  let lastError: unknown;
+  // Au plus 2 essais par modèle (≈ 4 appels), chacun limité à 25 s.
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await callGemini(model, body, apiKey);
+      } catch (e) {
+        lastError = e;
+        const transient = e instanceof GeminiHttpError ? RETRYABLE.has(e.status) : true; // délai dépassé, réseau
+        if (!transient) throw e;
+        if (attempt === 0 && delay > 0) await new Promise((r) => setTimeout(r, delay));
+      }
+    }
+  }
+  throw lastError;
+}
+
+async function callGemini(model: string, body: string, apiKey: string): Promise<string> {
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {
       method: "POST",
       // Clé en en-tête (jamais dans l'URL, qui peut finir dans des journaux).
       headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: `${SYSTEM_PROMPT}\n\nDonnées financières de l'utilisateur (JSON) :\n${financialContext}` }],
-        },
-        contents: history.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
-        generationConfig: { maxOutputTokens: 4096 },
-      }),
-      signal: AbortSignal.timeout(60_000),
+      body,
+      signal: AbortSignal.timeout(25_000),
     },
   );
-  if (!res.ok) {
-    // Statut seulement : le corps d'erreur n'est pas recopié dans les journaux.
-    throw new Error(res.status === 429 ? "Gemini : quota gratuit atteint (429)" : `Gemini : erreur HTTP ${res.status}`);
-  }
+  if (!res.ok) throw new GeminiHttpError(res.status);
   const data = (await res.json()) as GeminiResponse;
   if (data.promptFeedback?.blockReason) {
     return "Je ne peux pas répondre à cette demande. Essayez de la reformuler.";
