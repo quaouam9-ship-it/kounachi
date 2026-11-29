@@ -11,6 +11,7 @@ import { fmt } from "@/lib/i18n/dict";
 import { getDict } from "@/lib/i18n/server";
 import { daretStatus, debtRemaining, monthStart } from "@/lib/planning";
 import { debtEditSchema, debtRepaySchema, positiveAmount } from "@/lib/schemas";
+import { invalid } from "@/lib/form-errors";
 
 // Toutes ces actions : utilisateur pris dans la session, client soumis à la RLS,
 // filtre user_id en plus (défense en profondeur).
@@ -67,7 +68,7 @@ export async function createDaret(_prev: ActionState, formData: FormData): Promi
       my_turn: z.coerce.number(c.turnTooHigh).int(c.turnTooHigh).min(1, c.turnTooHigh),
       start_month: z.string().regex(/^\d{4}-\d{2}$/, c.daretInvalid),
     })
-    .refine((d) => d.my_turn <= d.members, { message: c.turnTooHigh })
+    .refine((d) => d.my_turn <= d.members, { message: c.turnTooHigh, path: ["my_turn"] })
     .safeParse({
       name: formData.get("name"),
       contribution: formData.get("contribution"),
@@ -75,7 +76,7 @@ export async function createDaret(_prev: ActionState, formData: FormData): Promi
       my_turn: formData.get("my_turn"),
       start_month: formData.get("start_month"),
     });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error);
 
   const { error } = await supabase
     .from("darets")
@@ -179,7 +180,7 @@ export async function createDebt(_prev: ActionState, formData: FormData): Promis
       due_date: formData.get("due_date"),
       note: formData.get("note") ?? "",
     });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error);
 
   const { error } = await supabase.from("debts").insert({ ...parsed.data, user_id: user.id });
   if (error) return { error: c.debtInvalid };
@@ -202,7 +203,7 @@ export async function repayDebt(_prev: ActionState, formData: FormData): Promise
     amount: formData.get("amount"),
     account_id: formData.get("account_id"),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error);
 
   const { data: debt } = await supabase
     .from("debts")
@@ -212,7 +213,7 @@ export async function repayDebt(_prev: ActionState, formData: FormData): Promise
     .maybeSingle();
   if (!debt) return { error: t.errors.debtNotFound };
   if (debt.closed_at) return { error: t.errors.debtClosed };
-  if (parsed.data.amount > debtRemaining(debt) + 0.001) return { error: t.errors.debtOverpaid };
+  if (parsed.data.amount > debtRemaining(debt) + 0.001) return { error: t.errors.debtOverpaid, field: "amount" };
 
   if (parsed.data.account_id) {
     const iOwe = debt.direction === "i_owe";
@@ -249,7 +250,7 @@ export async function updateDebt(_prev: ActionState, formData: FormData): Promis
     note: formData.get("note") ?? "",
     direction: formData.get("direction") ?? undefined,
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error);
   const { id, direction, ...fields } = parsed.data;
 
   const { data, error } = await supabase

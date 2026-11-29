@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { goalErrorMessage } from "@/lib/db-errors";
 import { getDict } from "@/lib/i18n/server";
 import { goalEditSchema, positiveAmount } from "@/lib/schemas";
+import { invalid } from "@/lib/form-errors";
 
 // Règles communes : utilisateur pris dans la session, validation Zod (fr / ar),
 // RLS + double authentification imposées par la base, filtre user_id, droits
@@ -40,7 +41,7 @@ export async function createGoal(_prev: ActionState, formData: FormData): Promis
     saved_amount: formData.get("saved_amount"),
     target_date: formData.get("target_date"),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error);
   if (parsed.data.saved_amount > parsed.data.target_amount) return { error: t.errors.goalSavedAboveTarget };
 
   const { error } = await supabase.from("goals").insert({ ...parsed.data, user_id: user.id });
@@ -60,7 +61,7 @@ export async function updateGoal(_prev: ActionState, formData: FormData): Promis
     saved_amount: formData.get("saved_amount"),
     target_date: formData.get("target_date"),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error);
   const { id, ...fields } = parsed.data;
 
   const { data, error } = await supabase.from("goals").update(fields).eq("id", id).eq("user_id", user.id).select("id");

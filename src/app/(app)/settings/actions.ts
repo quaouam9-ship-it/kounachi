@@ -11,6 +11,7 @@ import { DICTS, fmt, type Dict } from "@/lib/i18n/dict";
 import { getDict } from "@/lib/i18n/server";
 import { env } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { invalid } from "@/lib/form-errors";
 
 const prefsSchema = (e: Dict["errors"]) =>
   z.object({
@@ -30,7 +31,7 @@ export async function updatePreferences(
     currency: formData.get("currency"),
     ai_enabled: formData.get("ai_enabled") === "on",
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error);
   const data = parsed.data;
   // Les préférences libres (jsonb) sont fusionnées : on ne touche qu'aux clés connues.
   const { data: current } = await supabase

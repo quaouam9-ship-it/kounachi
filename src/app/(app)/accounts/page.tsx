@@ -1,6 +1,6 @@
 import { AccountCreateForm } from "@/components/account-create-form";
 import { AccountIcon } from "@/components/account-style";
-import { ActionForm } from "@/components/action-form";
+import { ActionForm, FieldError } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Money } from "@/components/money";
 import { IconArchive, IconEdit, IconRestore, IconWallet } from "@/components/icons";
@@ -24,7 +24,7 @@ function EditAccount({ a, t, txCount }: { a: Account; t: Dict; txCount: number }
         <input type="hidden" name="id" value={a.id} />
         <label>
           {t.dashboard.name}
-          <input name="name" required maxLength={80} dir="auto" defaultValue={a.name} />
+          <input name="name" required maxLength={80} dir="auto" defaultValue={a.name} /><FieldError name="name" />
         </label>
         <div className="row-2">
           <label>
@@ -36,21 +36,21 @@ function EditAccount({ a, t, txCount }: { a: Account; t: Dict; txCount: number }
           <label>
             {t.dashboard.currency}
             {/* Devise figée dès qu'il y a des opérations : champ désactivé, donc non envoyé. */}
-            <select name="currency" defaultValue={a.currency} disabled={locked}>
+            <select name="currency" defaultValue={a.currency} disabled={locked} aria-describedby={locked ? `currency-locked-${a.id}` : undefined}>
               {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
             </select>
           </label>
         </div>
-        {locked && <p className="muted small" style={{ margin: 0 }}>{t.accounts.currencyLocked}</p>}
+        {locked && <p id={`currency-locked-${a.id}`} className="disabled-reason">{t.accounts.currencyLocked}</p>}
         <label>
           {t.dashboard.openingBalance}
           <input
             name="opening_balance"
             inputMode="decimal"
             defaultValue={Number(a.opening_balance).toFixed(2).replace(".", ",")}
-          />
+          /><FieldError name="opening_balance" />
         </label>
-        <button type="submit">{t.common.save}</button>
+        <button type="submit" className="secondary">{t.common.save}</button>
       </ActionForm>
     </details>
   );
@@ -142,7 +142,7 @@ export default async function AccountsPage() {
             <p>{t.dashboard.addFirst}</p>
           </div>
         )}
-        <AccountCreateForm t={t} defaultCurrency={settings?.currency ?? DEFAULT_CURRENCY} open={!all.length} />
+        <AccountCreateForm t={t} defaultCurrency={settings?.currency ?? DEFAULT_CURRENCY} open={!all.length} primary />
       </section>
 
       {archived.length > 0 && (

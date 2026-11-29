@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useId, useRef, useState, useTransition } from "react";
+import { fieldErrorId, useFieldInvalid } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { useI18n } from "@/components/i18n-provider";
 import { IconArrowDown, IconArrowUp, IconCamera, IconSparkles } from "@/components/icons";
@@ -46,6 +47,14 @@ export function QuickAddForm({
   const { t } = useI18n();
   const router = useRouter();
   const [state, action, pending] = useActionState(addTransaction, {} as AddState);
+  const [, startTransition] = useTransition();
+  const formId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [dismissed, setDismissed] = useState(false);
+  useEffect(() => setDismissed(false), [state]);
+  const errorField = state.error && !dismissed ? state.field : undefined;
+  const inlineField = errorField === "amount" || errorField === "occurred_on" ? errorField : undefined;
+  useFieldInvalid(formRef, formId, errorField, !!errorField, !!inlineField);
   const [queue, setQueue] = useState<PendingEntry[]>([]);
   const current = processOffline ? queue[0] : undefined;
   const [kind, setKind] = useState<"income" | "expense">(editing?.kind ?? "expense");
@@ -183,7 +192,21 @@ export function QuickAddForm({
         </div>
       )}
 
-      <form action={action} className="stack" key={editing?.id ?? reading?.key ?? current?.id ?? "new"}>
+      <form
+        ref={formRef}
+        action={action}
+        className="stack"
+        key={editing?.id ?? reading?.key ?? current?.id ?? "new"}
+        onSubmit={(e) => {
+          // Envoi manuel : en cas d'erreur, le montant saisi reste affiché.
+          e.preventDefault();
+          const data = new FormData(e.currentTarget);
+          startTransition(() => action(data));
+        }}
+        onInput={(e) => {
+          if (errorField && (e.target as HTMLInputElement).name === errorField) setDismissed(true);
+        }}
+      >
         {editing && <input type="hidden" name="id" value={editing.id} />}
         <div className="segmented" role="radiogroup" aria-label={t.dashboard.type}>
           <input
@@ -210,6 +233,9 @@ export function QuickAddForm({
           required
           autoFocus={!reading && !editing}
         />
+        {inlineField === "amount" && (
+          <span id={fieldErrorId(formId, "amount")} className="field-error" role="alert">{state.error}</span>
+        )}
 
         <fieldset className="chips" aria-label={t.dashboard.category}>
           <legend className="field-label">{t.dashboard.category}</legend>
@@ -243,6 +269,9 @@ export function QuickAddForm({
           <label>
             {t.dashboard.date}
             <input name="occurred_on" type="date" defaultValue={prefill.date} required />
+            {inlineField === "occurred_on" && (
+              <span id={fieldErrorId(formId, "occurred_on")} className="field-error" role="alert">{state.error}</span>
+            )}
           </label>
         </div>
 
@@ -257,7 +286,8 @@ export function QuickAddForm({
           />
         </label>
 
-        {state.error && <p className="error" role="alert">{state.error}</p>}
+        {state.error && !inlineField && !dismissed && <p className="error" role="alert">{state.error}</p>}
+        {(pending || scanning) && <p className="pending-note" role="status">{scanning ? t.receipt.reading : t.common.sending}</p>}
         <button type="submit" className="btn-block big-btn" disabled={pending || scanning}>
           {editing ? t.quickAdd.saveChanges : current ? t.quickAdd.validatePending : t.common.save}
         </button>

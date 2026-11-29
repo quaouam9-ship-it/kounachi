@@ -1,4 +1,4 @@
-import { ActionForm } from "@/components/action-form";
+import { ActionForm, FieldError } from "@/components/action-form";
 import { IconArrowDown, IconArrowUp, IconEdit, IconPlus, IconRestore } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 import { isRenamedDefault } from "@/lib/categories";
@@ -35,9 +35,9 @@ function CategoryRow({ c, t, uses }: { c: Category; t: Dict; uses: number }) {
             <input type="hidden" name="shown_label" value={label} />
             <label>
               {t.goals.name}
-              <input name="name" required maxLength={60} dir="auto" defaultValue={label} />
+              <input name="name" required maxLength={60} dir="auto" defaultValue={label} /><FieldError name="name" />
             </label>
-            <button type="submit">{t.common.save}</button>
+            <button type="submit" className="secondary">{t.common.save}</button>
           </ActionForm>
         </details>
         {isRenamedDefault(c) && (
@@ -102,7 +102,7 @@ export default async function CategoriesPage() {
                   <input type="hidden" name="kind" value={kind} />
                   <label>
                     {t.goals.name}
-                    <input name="name" required maxLength={60} dir="auto" placeholder={t.categoriesPage.namePlaceholder} />
+                    <input name="name" required maxLength={60} dir="auto" placeholder={t.categoriesPage.namePlaceholder} /><FieldError name="name" />
                   </label>
                   <button type="submit"><IconPlus /> {t.categoriesPage.create}</button>
                 </ActionForm>

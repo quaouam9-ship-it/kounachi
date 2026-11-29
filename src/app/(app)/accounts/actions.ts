@@ -6,6 +6,7 @@ import type { ActionState } from "@/components/action-form";
 import { requireUser } from "@/lib/auth";
 import { getDict } from "@/lib/i18n/server";
 import { accountEditSchema } from "@/lib/schemas";
+import { invalid } from "@/lib/form-errors";
 
 // Règles communes : utilisateur pris dans la session (jamais dans le formulaire),
 // validation Zod (messages fr / ar), écriture limitée aux colonnes autorisées,
@@ -31,7 +32,7 @@ export async function updateAccount(_prev: ActionState, formData: FormData): Pro
     opening_balance: formData.get("opening_balance") || 0,
     currency: formData.get("currency") ?? undefined,
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error);
   const { id, currency, ...fields } = parsed.data;
 
   const { data, error } = await supabase

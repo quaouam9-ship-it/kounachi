@@ -7,6 +7,7 @@ import { originalName } from "@/lib/categories";
 import type { Dict } from "@/lib/i18n/dict";
 import { getDict } from "@/lib/i18n/server";
 import { categoryCreateSchema, categoryRenameSchema, categoryVisibilitySchema } from "@/lib/schemas";
+import { invalid } from "@/lib/form-errors";
 
 // Règles communes : utilisateur pris dans la session (jamais dans le formulaire),
 // validation Zod (fr / ar), RLS + double authentification imposées par la base,
@@ -28,10 +29,10 @@ export async function createCategory(_prev: ActionState, formData: FormData): Pr
   const { supabase, user } = await requireUser();
   const t = await getDict();
   const parsed = categoryCreateSchema(t.errors).safeParse({ name: formData.get("name"), kind: formData.get("kind") });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error);
 
   const { error } = await supabase.from("categories").insert({ ...parsed.data, user_id: user.id });
-  if (error) return { error: writeError(error, t.errors) };
+  if (error) return { error: writeError(error, t.errors), field: "name" };
   refresh();
   return { notice: t.categoriesPage.created };
 }
@@ -40,7 +41,7 @@ export async function renameCategory(_prev: ActionState, formData: FormData): Pr
   const { supabase, user } = await requireUser();
   const t = await getDict();
   const parsed = categoryRenameSchema(t.errors).safeParse({ id: formData.get("id"), name: formData.get("name") });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error);
 
   // Nom affiché (éventuellement traduit) renvoyé tel quel : rien à changer.
   // Évite qu'enregistrer sans modifier ne remplace un nom par défaut par sa traduction.
@@ -54,7 +55,7 @@ export async function renameCategory(_prev: ActionState, formData: FormData): Pr
     .eq("id", parsed.data.id)
     .eq("user_id", user.id)
     .select("id");
-  if (error) return { error: writeError(error, t.errors) };
+  if (error) return { error: writeError(error, t.errors), field: "name" };
   if (!data?.length) return { error: t.errors.categoryNotFound };
   refresh();
   return { notice: t.categoriesPage.saved };
@@ -64,7 +65,7 @@ export async function setCategoryHidden(_prev: ActionState, formData: FormData):
   const { supabase, user } = await requireUser();
   const t = await getDict();
   const parsed = categoryVisibilitySchema(t.errors).safeParse({ id: formData.get("id"), hidden: formData.get("hidden") });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error);
 
   const { data, error } = await supabase
     .from("categories")

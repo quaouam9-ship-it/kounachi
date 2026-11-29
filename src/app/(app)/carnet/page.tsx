@@ -1,4 +1,4 @@
-import { ActionForm } from "@/components/action-form";
+import { ActionForm, FieldError } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Money } from "@/components/money";
 import { IconArrowDown, IconArrowUp, IconCircleUsers, IconNotebook, IconPlus, IconTrash } from "@/components/icons";
@@ -134,14 +134,14 @@ export default async function CarnetPage() {
                         <ActionForm action={payDaret} className="inline-form">
                           <input type="hidden" name="id" value={d.id} />
                           {accountSelect}
-                          <button type="submit"><IconArrowUp /> {c.payContribution}</button>
+                          <button type="submit" className="clay"><IconArrowUp /> {c.payContribution}</button>
                         </ActionForm>
                       )}
                       {s.myTurnNow && !d.received && (
                         <ActionForm action={receiveDaret} className="inline-form">
                           <input type="hidden" name="id" value={d.id} />
                           {accountSelect}
-                          <button type="submit" className="income"><IconArrowDown /> {c.receivePot}</button>
+                          <button type="submit" className="clay-outline"><IconArrowDown /> {c.receivePot}</button>
                         </ActionForm>
                       )}
                     </div>
@@ -161,29 +161,29 @@ export default async function CarnetPage() {
           <ActionForm action={createDaret}>
             <label>
               {c.daretName}
-              <input name="name" required maxLength={80} dir="auto" placeholder={c.daretNamePlaceholder} />
+              <input name="name" required maxLength={80} dir="auto" placeholder={c.daretNamePlaceholder} /><FieldError name="name" />
             </label>
             <div className="row-2">
               <label>
                 {c.contribution} ({currency})
-                <input name="contribution" inputMode="decimal" required placeholder="500" />
+                <input name="contribution" inputMode="decimal" required placeholder="500" /><FieldError name="contribution" />
               </label>
               <label>
                 {c.members}
-                <input name="members" type="number" min={2} max={100} required placeholder="10" />
+                <input name="members" inputMode="numeric" pattern="[0-9]*" maxLength={3} required placeholder="10" /><FieldError name="members" />
               </label>
             </div>
             <div className="row-2">
               <label>
                 {c.myTurn}
-                <input name="my_turn" type="number" min={1} max={100} required placeholder="3" />
+                <input name="my_turn" inputMode="numeric" pattern="[0-9]*" maxLength={3} required placeholder="3" /><FieldError name="my_turn" />
               </label>
               <label>
                 {c.startMonth}
-                <input name="start_month" type="month" required defaultValue={today.slice(0, 7)} />
+                <input name="start_month" type="month" required defaultValue={today.slice(0, 7)} /><FieldError name="start_month" />
               </label>
             </div>
-            <button type="submit"><IconPlus /> {c.createDaret}</button>
+            <button type="submit" className="clay-outline"><IconPlus /> {c.createDaret}</button>
           </ActionForm>
         </details>
       </section>
@@ -234,17 +234,17 @@ export default async function CarnetPage() {
             <div className="row-2">
               <label>
                 {c.person}
-                <input name="person" required maxLength={80} dir="auto" placeholder={c.personPlaceholder} />
+                <input name="person" required maxLength={80} dir="auto" placeholder={c.personPlaceholder} /><FieldError name="person" />
               </label>
               <label>
                 {c.amount} ({currency})
-                <input name="amount" inputMode="decimal" required placeholder="0,00" />
+                <input name="amount" inputMode="decimal" required placeholder="0,00" /><FieldError name="amount" />
               </label>
             </div>
             <div className="row-2">
               <label>
                 {c.dueDate}
-                <input name="due_date" type="date" />
+                <input name="due_date" type="date" /><FieldError name="due_date" />
               </label>
               <label>
                 {c.note}

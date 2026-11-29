@@ -237,7 +237,7 @@ export default async function DashboardPage() {
               <Link href="/accounts">{t.accounts.manage}</Link>
             </p>
           )}
-          <AccountCreateForm t={t} defaultCurrency={defaultCurrency} open={!allAccounts.length} />
+          <AccountCreateForm t={t} defaultCurrency={defaultCurrency} open={!allAccounts.length} primary={!allAccounts.length} />
         </section>
 
         <div className="stack-col">
@@ -260,7 +260,7 @@ export default async function DashboardPage() {
             ) : (
               <p className="muted" style={{ margin: "6px 0 0" }}>{t.plan.noIncomeYet}</p>
             )}
-            <Link href="/add" className="btn btn-block" style={{ marginTop: 14 }}>
+            <Link href="/add" className={allAccounts.length ? "btn btn-block" : "btn secondary btn-block"} style={{ marginTop: 14 }}>
               <IconPlus /> {t.nav.add}
             </Link>
           </section>

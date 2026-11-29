@@ -8,6 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { transactionErrorMessage } from "@/lib/db-errors";
 import { getDict } from "@/lib/i18n/server";
 import { transactionSchema } from "@/lib/schemas";
+import { invalid } from "@/lib/form-errors";
 
 export type AddState = ActionState & { ok?: boolean; at?: number };
 
@@ -31,7 +32,7 @@ export async function addTransaction(_prev: AddState, formData: FormData): Promi
     occurred_on: formData.get("occurred_on"),
     description: formData.get("description") ?? "",
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error);
   const values = { ...parsed.data, category_id: parsed.data.category_id ?? null };
 
   const rawId = formData.get("id");

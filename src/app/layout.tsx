@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { I18nProvider } from "@/components/i18n-provider";
+import { DigitNormalizer } from "@/components/digit-normalizer";
 import { ServiceWorkerRegister } from "@/components/offline-ui";
 import { getLang } from "@/lib/i18n/server";
 // Readex Pro (licence OFL), servie par l'application : sous-ensembles arabe et latin.
@@ -47,6 +48,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <I18nProvider lang={lang}>{children}</I18nProvider>
         <ServiceWorkerRegister />
+        <DigitNormalizer />
       </body>
     </html>
   );

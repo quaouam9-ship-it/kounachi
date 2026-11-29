@@ -49,7 +49,7 @@ export function MfaSection({ enabled }: { enabled: boolean }) {
             {m.step2}
             <input name="code" className="code-input" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required />
           </label>
-          <button type="submit">{m.activate}</button>
+          <button type="submit" className="secondary">{m.activate}</button>
         </ActionForm>
       </div>
     );
@@ -59,8 +59,10 @@ export function MfaSection({ enabled }: { enabled: boolean }) {
     <div className="stack">
       <p className="muted">{m.disabledText}</p>
       {enroll?.error && <p className="error" role="alert">{enroll.error}</p>}
+      {pending && <p className="pending-note" role="status">{t.common.processing}</p>}
       <button
         type="button"
+        className="secondary"
         disabled={pending}
         onClick={() => startTransition(async () => setEnroll(await startMfaEnrollment()))}
       >

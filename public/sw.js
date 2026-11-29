@@ -3,7 +3,7 @@
 //   statiques sont mis en cache.
 // - Les pages privées ne sont JAMAIS mises en cache : sans réseau, on affiche
 //   la page de saisie hors connexion à la place.
-const CACHE = "kounachi-offline-v2"; // nouvelle charte : l'ancien cache est supprimé à l'activation
+const CACHE = "kounachi-offline-v3"; // v3 : fichiers statiques en « réseau d'abord » ; l'ancien cache est supprimé
 const OFFLINE_URL = "/offline";
 
 async function cacheOfflinePage() {
@@ -50,7 +50,12 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Réseau d'abord : en ligne, toujours la version à jour (en développement les
+  // noms de fichiers ne changent pas d'une version à l'autre) ; le cache ne sert
+  // que hors connexion.
   if (url.pathname.startsWith("/_next/static/")) {
-    event.respondWith(caches.match(request).then((hit) => hit || fetch(request)));
+    event.respondWith(
+      fetch(request).catch(async () => (await caches.match(request)) || Response.error()),
+    );
   }
 });

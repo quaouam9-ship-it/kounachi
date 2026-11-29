@@ -15,6 +15,7 @@
   /* Terracotta & ambre */
   --k-terracotta: #C8734E;     /* accents graphiques, sans texte */
   --k-clay: #A9573A;           /* occasions, daret — texte blanc 5,11:1 */
+  --k-clay-text: #A9573A;      /* texte / contour terre cuite sur Papier */
   --k-feast: #F5E1D4;          /* fonds de fêtes */
   --k-amber: #D9A441;          /* épargne — jamais de texte blanc */
   /* Fonds & bordures */
@@ -106,10 +107,11 @@
     --k-on-sage-100: #A8D8BD;
     --k-on-danger: #1F2A2E;    /* sur #F0B9A3 */
     --k-disabled-bg: #3A484D;
-    --k-disabled-fg: #A9B3AE;
+    --k-disabled-fg: #B3BCB7;   /* 4,88:1 sur #3A484D */
     --k-error: #F0B9A3;
     --k-error-border: #D98A6E;
     --k-focus: #A8D8BD;
+    --k-clay-text: #E39570;    /* terre cuite claire sur Ardoise */
     /* Bouton plein en sombre : sauge 300, texte Ardoise 6,61:1 */
     --k-btn: #7DBB9A;
     --k-btn-hover: #A8D8BD;
@@ -195,7 +197,7 @@ a { color: var(--primary); text-underline-offset: 3px; }
 .user-chip .who { font-size: 14px; font-weight: 600; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .icon-btn {
-  display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0;
+  display: inline-grid; place-items: center; width: 48px; height: 48px; min-height: 48px; padding: 0;
   border-radius: 10px; background: transparent; color: var(--muted); border: 1px solid var(--border);
 }
 .icon-btn:hover { color: var(--expense); border-color: var(--expense); background: var(--expense-soft); }
@@ -328,7 +330,7 @@ input, select { min-width: 0; }
 .tx-amount.income { color: var(--income); }
 .tx-amount.expense { color: var(--text); }
 .tx-del {
-  width: 30px; height: 30px; padding: 0; border-radius: 9px; display: grid; place-items: center;
+  width: 48px; height: 48px; padding: 0; border-radius: 12px; display: grid; place-items: center;
   background: transparent; color: var(--muted); border: 1px solid transparent; opacity: .55;
 }
 .tx:hover .tx-del, .tx-del:focus-visible { opacity: 1; }
@@ -349,10 +351,21 @@ input, select, textarea {
   transition: border-color .15s, box-shadow .15s, background .15s;
 }
 input:hover, select:hover, textarea:hover { border-color: color-mix(in srgb, var(--primary) 35%, var(--border)); }
-input:focus, select:focus, textarea:focus {
-  outline: none; border-color: var(--primary); background: var(--surface);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 16%, transparent);
+input:focus, select:focus, textarea:focus { border-color: var(--k-focus); background: var(--surface); }
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select { min-height: 48px; }
+/* Erreurs (charte v1.1) : bordure #C66A4E, message #8A3F28 juste sous le champ. */
+input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] {
+  border-color: var(--k-error-border); box-shadow: inset 0 0 0 1px var(--k-error-border);
 }
+.field-error { display: block; color: var(--k-error); font-size: 13px; font-weight: 600; line-height: 1.45; }
+.field-error::before { content: "⚠ "; }
+.inline-form .field-error { flex-basis: 100%; order: 3; }
+/* Champ désactivé : fond et texte de la charte ; une phrase à côté dit toujours pourquoi. */
+input:disabled, select:disabled, textarea:disabled {
+  background: var(--k-disabled-bg); color: var(--k-disabled-fg); border-color: var(--k-line); cursor: not-allowed; opacity: 1;
+}
+.pending-note { margin: 0; font-size: 13px; color: var(--muted); }
+.disabled-reason { margin: 0; font-size: 13px; color: var(--k-disabled-fg); }
 input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--primary); }
 textarea { min-height: 96px; resize: vertical; }
 .row-2 { display: grid; gap: 12px; grid-template-columns: 1fr 1fr; }
@@ -368,23 +381,26 @@ textarea { min-height: 96px; resize: vertical; }
 .segmented label svg { width: 16px; height: 16px; }
 .segmented input:checked + label.seg-expense { background: var(--surface); color: var(--expense); box-shadow: var(--shadow-sm); }
 .segmented input:checked + label.seg-income { background: var(--surface); color: var(--income); box-shadow: var(--shadow-sm); }
-.segmented input:focus-visible + label { outline: 2px solid var(--primary); outline-offset: 2px; }
+.segmented input:focus-visible + label { outline: 2px solid var(--k-focus); outline-offset: 3px; }
 
 .check-row { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 500; color: var(--text); cursor: pointer; }
 
 /* ------------------------------------------------------------------ */
 /* Boutons                                                             */
 /* ------------------------------------------------------------------ */
+/* Un seul bouton plein sauge par écran (action principale) ; les autres sont
+   « secondary » (contour) ou « ghost ». Hauteur minimale 48 px. */
 button, .btn {
   font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; border: 0; border-radius: var(--radius-sm);
-  padding: 12px 18px; background: var(--primary); color: var(--on-primary);
+  min-height: 48px; padding: 12px 18px; background: var(--k-btn); color: var(--k-on-btn);
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none;
   box-shadow: 0 6px 16px -8px color-mix(in srgb, var(--primary) 80%, transparent);
   transition: transform .12s, box-shadow .15s, background .15s, filter .15s;
 }
 button:hover, .btn:hover { filter: brightness(1.07); }
 button:active, .btn:active { transform: translateY(1px) scale(.99); }
-button:focus-visible, a:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 45%, transparent); outline-offset: 2px; }
+/* Anneau de focus visible : 2 px, décalé de 3 px (charte v1.1). */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--k-focus); outline-offset: 3px; }
 button svg, .btn svg { width: 17px; height: 17px; }
 button.secondary, .btn.secondary {
   background: var(--surface); color: var(--text); border: 1.5px solid var(--border); box-shadow: none;
@@ -393,9 +409,19 @@ button.secondary:hover, .btn.secondary:hover { border-color: var(--primary); col
 button.ghost { background: transparent; color: var(--primary); box-shadow: none; padding: 8px 10px; }
 button.ghost:hover { background: var(--primary-soft); filter: none; }
 button.danger { background: var(--danger); color: var(--k-on-danger); box-shadow: none; }
-button.income { background: var(--k-sage-700); color: var(--k-on-sage); }
+button.danger:hover { background: var(--danger); filter: brightness(.92); }
 button.ai, .btn.ai { background: var(--k-btn); color: var(--k-on-btn); }
-button:disabled { opacity: .6; cursor: progress; }
+/* Terre cuite foncée #A9573A : réservée aux occasions et à la daret. */
+button.clay, .btn.clay { background: var(--k-clay); color: var(--k-on-clay); box-shadow: none; }
+button.clay:hover, .btn.clay:hover { background: var(--k-clay); filter: brightness(.92); }
+button.clay-outline { background: var(--surface); color: var(--k-clay-text); border: 1.5px solid var(--k-clay-text); box-shadow: none; }
+button.clay-outline:hover { background: color-mix(in srgb, var(--k-clay-text) 12%, var(--surface)); filter: none; }
+/* Désactivé : #EDE6D8 / #5C655F, toujours accompagné d'une explication. */
+button:disabled, .btn[aria-disabled="true"] {
+  background: var(--k-disabled-bg); color: var(--k-disabled-fg); border-color: transparent; box-shadow: none;
+  cursor: not-allowed; filter: none; transform: none;
+}
+[aria-busy="true"] button:disabled { cursor: progress; }
 .btn-block { width: 100%; }
 
 /* Volet repliable (« Ajouter un compte ») */
@@ -640,7 +666,7 @@ html[dir="rtl"] .account-info strong, html[dir="rtl"] .tx-main strong { text-ali
   background: var(--surface-2); border: 1.5px solid var(--border); color: var(--text); font-size: 14px; font-weight: 600;
 }
 .chips input:checked + label { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
-.chips input:focus-visible + label { outline: 2px solid var(--primary); outline-offset: 2px; }
+.chips input:focus-visible + label { outline: 2px solid var(--k-focus); outline-offset: 3px; }
 .chips .ghost { font-size: 14px; }
 .big-btn { padding: 15px 18px; font-size: 16px; }
 
@@ -759,7 +785,7 @@ html[dir="rtl"] .account-info strong, html[dir="rtl"] .tx-main strong { text-ali
 .danger-link { color: var(--danger); }
 a.tx-main { color: inherit; text-decoration: none; border-radius: 10px; }
 a.tx-main:hover strong { color: var(--primary); }
-a.tx-main:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 45%, transparent); outline-offset: 2px; }
+
 /* ------------------------------------------------------------------ */
 /* Mes comptes                                                         */
 /* ------------------------------------------------------------------ */
@@ -771,7 +797,7 @@ a.tx-main:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 4
 .account-actions .inline-actions { order: 1; }
 .account-actions .inline-actions { display: flex; gap: 8px; margin-inline-start: auto; }
 .account-actions .inline-actions > fieldset { display: contents; }
-.account-actions button.secondary { padding: 8px 12px; font-size: 14px; }
+.account-actions button.secondary { padding: 8px 14px; font-size: 14px; }
 .item-archived { opacity: .75; }
 .item-archived .account-balance { color: var(--muted); }
 .archived-section > summary {

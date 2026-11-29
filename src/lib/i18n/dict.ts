@@ -10,6 +10,8 @@ export const fr = {
     cancel: "Annuler",
     delete: "Supprimer",
     retry: "Réessayer",
+    sending: "Enregistrement en cours… les boutons reviennent dans un instant.",
+    processing: "Traitement en cours… patientez un instant.",
     otherLanguage: "العربية",
   },
   nav: {
@@ -487,6 +489,8 @@ export const ar: Dict = {
     cancel: "إلغاء",
     delete: "حذف",
     retry: "إعادة المحاولة",
+    sending: "جارٍ الحفظ… ستعود الأزرار بعد لحظة.",
+    processing: "جارٍ المعالجة… انتظر لحظة.",
     otherLanguage: "Français",
   },
   nav: {

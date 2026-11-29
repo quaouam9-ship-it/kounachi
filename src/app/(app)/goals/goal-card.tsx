@@ -1,4 +1,4 @@
-import { ActionForm } from "@/components/action-form";
+import { ActionForm, FieldError } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Money } from "@/components/money";
 import { IconArchive, IconBook, IconEdit, IconMoon, IconPlus, IconRestore, IconSheep, IconSun, IconTarget, IconTrash } from "@/components/icons";
@@ -94,8 +94,8 @@ export function GoalCard({
             placeholder={monthly ? String(monthly).replace(".", ",") : "0,00"}
             aria-label={t.goals.addMoney}
             required
-          />
-          <button type="submit" className="income"><IconPlus /> {t.goals.addMoney}</button>
+          /><FieldError name="amount" />
+          <button type="submit" className={g.kind === "aid_adha" || g.kind === "ramadan" ? "clay-outline" : "secondary"}><IconPlus /> {t.goals.addMoney}</button>
         </ActionForm>
       )}
 
@@ -106,23 +106,23 @@ export function GoalCard({
             <input type="hidden" name="id" value={g.id} />
             <label>
               {t.goals.name}
-              <input name="name" required maxLength={80} dir="auto" defaultValue={g.name} />
+              <input name="name" required maxLength={80} dir="auto" defaultValue={g.name} /><FieldError name="name" />
             </label>
             <div className="row-2">
               <label>
                 {t.goals.target}
-                <input name="target_amount" inputMode="decimal" required defaultValue={amountInput(g.target_amount)} />
+                <input name="target_amount" inputMode="decimal" required defaultValue={amountInput(g.target_amount)} /><FieldError name="target_amount" />
               </label>
               <label>
                 {t.goals.alreadySaved}
-                <input name="saved_amount" inputMode="decimal" defaultValue={amountInput(g.saved_amount)} />
+                <input name="saved_amount" inputMode="decimal" defaultValue={amountInput(g.saved_amount)} /><FieldError name="saved_amount" />
               </label>
             </div>
             <label>
               {t.goals.targetDate}
-              <input name="target_date" type="date" defaultValue={g.target_date ?? ""} />
+              <input name="target_date" type="date" defaultValue={g.target_date ?? ""} /><FieldError name="target_date" />
             </label>
-            <button type="submit">{t.common.save}</button>
+            <button type="submit" className="secondary">{t.common.save}</button>
           </ActionForm>
         </details>
 

@@ -1,4 +1,4 @@
-import { ActionForm } from "@/components/action-form";
+import { ActionForm, FieldError } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Money } from "@/components/money";
 import { IconArchive, IconEdit, IconPlus, IconRestore, IconTrash } from "@/components/icons";
@@ -93,14 +93,14 @@ export function DebtItem({
               <div className="row-2">
                 <label>
                   {c.repayAmount}
-                  <input name="amount" inputMode="decimal" required defaultValue={remaining.toFixed(2).replace(".", ",")} />
+                  <input name="amount" inputMode="decimal" required defaultValue={remaining.toFixed(2).replace(".", ",")} /><FieldError name="amount" />
                 </label>
                 <label>
                   {c.recordIn}
                   {accountSelect}
                 </label>
               </div>
-              <button type="submit">{t.common.save}</button>
+              <button type="submit" className="secondary">{t.common.save}</button>
             </ActionForm>
           </details>
         )}
@@ -121,24 +121,24 @@ export function DebtItem({
             <div className="row-2">
               <label>
                 {c.person}
-                <input name="person" required maxLength={80} dir="auto" defaultValue={d.person} />
+                <input name="person" required maxLength={80} dir="auto" defaultValue={d.person} /><FieldError name="person" />
               </label>
               <label>
                 {c.amount}
-                <input name="amount" inputMode="decimal" required defaultValue={Number(d.amount).toFixed(2).replace(".", ",")} />
+                <input name="amount" inputMode="decimal" required defaultValue={Number(d.amount).toFixed(2).replace(".", ",")} /><FieldError name="amount" />
               </label>
             </div>
             <div className="row-2">
               <label>
                 {c.dueDate}
-                <input name="due_date" type="date" defaultValue={d.due_date ?? ""} />
+                <input name="due_date" type="date" defaultValue={d.due_date ?? ""} /><FieldError name="due_date" />
               </label>
               <label>
                 {c.note}
                 <input name="note" maxLength={200} dir="auto" defaultValue={d.note} />
               </label>
             </div>
-            <button type="submit">{t.common.save}</button>
+            <button type="submit" className="secondary">{t.common.save}</button>
           </ActionForm>
         </details>
 

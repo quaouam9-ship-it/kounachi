@@ -22,7 +22,10 @@ export function DeleteAccountForm() {
       </label>
       {state.error && <p className="error" role="alert">{state.error}</p>}
       {pending ? (
-        <button type="button" className="danger" disabled>{t.settings.deleteButton}</button>
+        <>
+          <p className="pending-note" role="status">{t.common.processing}</p>
+          <button type="button" className="danger" disabled>{t.settings.deleteButton}</button>
+        </>
       ) : (
         <ConfirmButton className="danger" message={t.confirm.account}>
           {t.settings.deleteButton}

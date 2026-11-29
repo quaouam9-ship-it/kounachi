@@ -6,6 +6,7 @@ import type { ActionState } from "@/components/action-form";
 import { requireUser } from "@/lib/auth";
 import { getDict } from "@/lib/i18n/server";
 import { accountCreateSchema } from "@/lib/schemas";
+import { invalid } from "@/lib/form-errors";
 
 // Chaque Server Action est un endpoint HTTP public : elle revérifie donc
 // l'utilisateur côté serveur, ignore tout user_id venu du client, et passe par
@@ -21,7 +22,7 @@ export async function createAccount(_prev: ActionState, formData: FormData): Pro
     currency: formData.get("currency"),
     opening_balance: formData.get("opening_balance") || 0,
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error);
 
   const { error } = await supabase.from("accounts").insert({ ...parsed.data, user_id: user.id });
   if (error) return { error: e.accountCreateFailed };

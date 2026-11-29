@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CURRENCIES } from "./format";
+import { cleanAmountInput } from "./digits";
 import type { Dict } from "./i18n/dict";
 
 /** Validation d'une transaction (messages dans la langue de l'utilisateur). */
@@ -8,11 +9,7 @@ export const transactionSchema = (e: Dict["errors"]) =>
     account_id: z.uuid(e.accountOrCategoryNotFound),
     category_id: z.uuid(e.accountOrCategoryNotFound).optional(),
     kind: z.enum(["income", "expense"]),
-    amount: z.coerce
-      .number(e.invalidAmount)
-      .finite(e.invalidAmount)
-      .positive(e.amountPositive)
-      .max(1e11, e.amountTooBig),
+    amount: positiveAmount(e),
     occurred_on: z.iso.date(e.invalidDate),
     description: z.string().trim().max(200, e.descriptionTooLong).default(""),
   });
@@ -25,7 +22,7 @@ export const ACCOUNT_TYPES = ["checking", "savings", "credit", "cash", "investme
 /** Montant signé (solde initial d'une carte de crédit : négatif possible), format « 1 200,50 » accepté. */
 const signedAmount = (e: Dict["errors"]) =>
   z.preprocess(
-    (v) => (typeof v === "string" ? v.replace(/[\s  ]/g, "").replace(",", ".") : v),
+    cleanAmountInput,
     z.coerce.number(e.invalidOpening).finite(e.invalidOpening).min(-1e11, e.amountTooBig).max(1e11, e.amountTooBig),
   );
 
@@ -71,7 +68,7 @@ export const categoryVisibilitySchema = (e: Dict["errors"]) =>
 // ---------------------------------------------------------------------------
 // Objectifs et dettes (lot E)
 // ---------------------------------------------------------------------------
-const cleanNumber = (v: unknown) => (typeof v === "string" ? v.replace(/[\s  ]/g, "").replace(",", ".") : v);
+const cleanNumber = cleanAmountInput;
 const nonNegativeAmount = (e: Dict["errors"]) =>
   z.preprocess(
     (v) => (v === "" || v == null ? 0 : cleanNumber(v)),
@@ -108,9 +105,9 @@ export const debtRepaySchema = (e: Dict["errors"]) =>
     account_id: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.uuid(e.accountNotFound).optional()),
   });
 
-/** Montant positif saisi dans un formulaire (virgule acceptée). */
+/** Montant positif saisi dans un formulaire (virgule et chiffres ٠–٩ acceptés). */
 export const positiveAmount = (e: Dict["errors"]) =>
   z.preprocess(
-    (v) => (typeof v === "string" ? v.replace(/\s/g, "").replace(",", ".") : v),
+    cleanAmountInput,
     z.coerce.number(e.invalidAmount).finite(e.invalidAmount).positive(e.amountPositive).max(1e11, e.amountTooBig),
   );

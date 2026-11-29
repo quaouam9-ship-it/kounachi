@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ActionForm } from "@/components/action-form";
+import { ActionForm, FieldError } from "@/components/action-form";
 import { IconArchive, IconPlus, IconSheep } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 import { DEFAULT_CURRENCY, formatMoney, localDate } from "@/lib/format";
@@ -97,21 +97,21 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
           <input type="hidden" name="kind" value={preset?.kind ?? "custom"} />
           <label>
             {t.goals.name}
-            <input name="name" required maxLength={80} dir="auto" defaultValue={preset ? t.goals[preset.kind] : ""} />
+            <input name="name" required maxLength={80} dir="auto" defaultValue={preset ? t.goals[preset.kind] : ""} /><FieldError name="name" />
           </label>
           <div className="row-2">
             <label>
               {t.goals.target} ({currency})
-              <input name="target_amount" inputMode="decimal" required placeholder={t.goals.targetPlaceholder} />
+              <input name="target_amount" inputMode="decimal" required placeholder={t.goals.targetPlaceholder} /><FieldError name="target_amount" />
             </label>
             <label>
               {t.goals.targetDate}
-              <input name="target_date" type="date" defaultValue={preset?.date ?? ""} min={today} />
+              <input name="target_date" type="date" defaultValue={preset?.date ?? ""} min={today} /><FieldError name="target_date" />
             </label>
           </div>
           <label>
             {t.goals.alreadySaved}
-            <input name="saved_amount" inputMode="decimal" placeholder="0" />
+            <input name="saved_amount" inputMode="decimal" placeholder="0" /><FieldError name="saved_amount" />
           </label>
           <button type="submit"><IconPlus /> {t.goals.create}</button>
         </ActionForm>
