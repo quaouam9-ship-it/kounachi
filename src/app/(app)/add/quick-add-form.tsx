@@ -25,6 +25,7 @@ export type Editing = {
   description: string;
   category_id: string | null;
   account_id: string;
+  debtPerson?: string | null;
 };
 
 export function QuickAddForm({
@@ -127,6 +128,11 @@ export function QuickAddForm({
   return (
     <section className="card quick-add">
       <h1 className="quick-title">{editing ? t.quickAdd.editTitle : t.quickAdd.title}</h1>
+      {editing?.debtPerson && (
+        <p className="notice" style={{ marginBottom: 14 }} dir="auto">
+          {fmt(t.quickAdd.debtLinked, { person: editing.debtPerson })}
+        </p>
+      )}
 
       {current && !reading && (
         <div className="notice" style={{ marginBottom: 14, display: "grid", gap: 4 }}>

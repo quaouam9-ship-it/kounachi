@@ -6,14 +6,13 @@ import { DEFAULT_CURRENCY, formatMoney, localDate } from "@/lib/format";
 import { fmt, intlLocale } from "@/lib/i18n/dict";
 import { getDict, getLang } from "@/lib/i18n/server";
 import { daretStatus, debtRemaining } from "@/lib/planning";
+import { DebtItem, type Debt } from "./debt-item";
 import {
   createDaret,
   createDebt,
   deleteDaret,
-  deleteDebt,
   payDaret,
   receiveDaret,
-  repayDebt,
 } from "./actions";
 
 export default async function CarnetPage() {
@@ -31,12 +30,20 @@ export default async function CarnetPage() {
       .order("created_at"),
     supabase
       .from("debts")
-      .select("id, person, direction, amount, paid, due_date, note")
+      .select("id, person, direction, amount, paid, due_date, note, closed_at")
       .eq("user_id", user.id)
       .order("due_date", { ascending: true, nullsFirst: false }),
     supabase.from("accounts").select("id, name, currency").eq("user_id", user.id).eq("archived", false).order("created_at"),
     supabase.from("user_settings").select("currency").eq("user_id", user.id).single(),
   ]);
+  // Remboursements reliés à chaque dette (une dette qui en a ne peut pas être supprimée).
+  const { data: repayments } = await supabase
+    .from("transactions")
+    .select("debt_id")
+    .eq("user_id", user.id)
+    .not("debt_id", "is", null);
+  const linked = new Map<string, number>();
+  for (const r of repayments ?? []) linked.set(r.debt_id!, (linked.get(r.debt_id!) ?? 0) + 1);
 
   const currency = settings?.currency ?? DEFAULT_CURRENCY;
   const money = (n: number | string) => formatMoney(n, currency, locale);
@@ -52,7 +59,11 @@ export default async function CarnetPage() {
     </select>
   );
 
-  const open = (debts ?? []).filter((d) => debtRemaining(d) > 0);
+  // En cours : ni clôturée ni intégralement remboursée. Les autres vont dans « Terminées ».
+  const allDebts = (debts ?? []) as Debt[];
+  const activeDebts = allDebts.filter((d) => !d.closed_at && debtRemaining(d) > 0);
+  const finishedDebts = allDebts.filter((d) => d.closed_at || debtRemaining(d) === 0);
+  const open = activeDebts;
   const iOwe = open.filter((d) => d.direction === "i_owe").reduce((s, d) => s + debtRemaining(d), 0);
   const owed = open.filter((d) => d.direction === "owed_to_me").reduce((s, d) => s + debtRemaining(d), 0);
 
@@ -186,72 +197,28 @@ export default async function CarnetPage() {
           <div className="debt-total owed"><span>{c.owedTotal}</span><strong>{money(owed)}</strong></div>
         </div>
 
-        {debts?.length ? (
+        {activeDebts.length ? (
           <div className="item-list">
-            {debts.map((d) => {
-              const remaining = debtRemaining(d);
-              const overdue = remaining > 0 && d.due_date && d.due_date < today;
-              return (
-                <article className={`item ${remaining === 0 ? "item-done" : ""}`} key={d.id}>
-                  <div className="item-head">
-                    <div>
-                      <strong dir="auto">{d.person}</strong>
-                      <span className="muted">
-                        {d.direction === "i_owe" ? c.iOwe : c.owedToMe} · {money(d.amount)}
-                        {d.note && <> · <span dir="auto">{d.note}</span></>}
-                      </span>
-                    </div>
-                    <form action={deleteDebt}>
-                      <input type="hidden" name="id" value={d.id} />
-                      <ConfirmButton className="icon-btn" label={c.deleteItem} message={fmt(t.confirm.debt, { name: d.person })}>
-                        <IconTrash />
-                      </ConfirmButton>
-                    </form>
-                  </div>
-                  <div className="progress" aria-hidden="true">
-                    <i style={{ width: `${Math.round((Number(d.paid) / Number(d.amount)) * 100)}%` }} />
-                  </div>
-                  <div className="item-tags">
-                    {remaining === 0 ? (
-                      <span className="badge ok">{c.settled}</span>
-                    ) : (
-                      <span className={`badge ${d.direction === "i_owe" ? "expense" : "ok"}`}>
-                        {fmt(c.remaining, { amount: money(remaining) })}
-                      </span>
-                    )}
-                    {overdue && <span className="badge expense">{c.overdue}</span>}
-                    {remaining > 0 && d.due_date && !overdue && (
-                      <span className="badge">{fmt(c.dueOn, { date: formatDate(d.due_date) })}</span>
-                    )}
-                  </div>
-                  {remaining > 0 && (
-                    <details className="reveal">
-                      <summary><IconPlus /> {c.repay}</summary>
-                      <ActionForm action={repayDebt}>
-                        <input type="hidden" name="id" value={d.id} />
-                        <div className="row-2">
-                          <label>
-                            {c.repayAmount}
-                            <input name="amount" inputMode="decimal" required defaultValue={String(remaining).replace(".", ",")} />
-                          </label>
-                          <label>
-                            {c.recordIn}
-                            {accountSelect}
-                          </label>
-                        </div>
-                        <button type="submit">{t.common.save}</button>
-                      </ActionForm>
-                    </details>
-                  )}
-                </article>
-              );
-            })}
+            {activeDebts.map((d) => (
+              <DebtItem key={d.id} d={d} t={t} money={money} formatDate={formatDate} today={today} accountSelect={accountSelect} linkedCount={linked.get(d.id) ?? 0} />
+            ))}
           </div>
         ) : (
           <div className="empty">
             <p><strong>{c.debtsEmpty}</strong></p>
             <p>{c.debtsEmptyHint}</p>
           </div>
+        )}
+
+        {finishedDebts.length > 0 && (
+          <details className="archived-section finished-debts">
+            <summary>{fmt(c.finishedSection, { count: finishedDebts.length })}</summary>
+            <div className="item-list" style={{ marginTop: 12 }}>
+              {finishedDebts.map((d) => (
+                <DebtItem key={d.id} d={d} t={t} money={money} formatDate={formatDate} today={today} accountSelect={accountSelect} linkedCount={linked.get(d.id) ?? 0} />
+              ))}
+            </div>
+          </details>
         )}
 
         <details className="reveal" open={!debts?.length}>

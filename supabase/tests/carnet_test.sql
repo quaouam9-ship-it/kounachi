@@ -25,8 +25,8 @@ select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaa
 
 insert into public.darets (id, name, contribution, members, my_turn, start_month)
 values ('a0000000-0000-0000-0000-0000000000d1', 'Daret A', 500, 10, 3, '2026-11-01');
-insert into public.debts (id, person, direction, amount)
-values ('a0000000-0000-0000-0000-0000000000e1', 'Hanout', 'i_owe', 120);
+-- Identifiant attribué par la base (pas de droit sur la colonne id depuis le lot E).
+insert into public.debts (person, direction, amount) values ('Hanout', 'i_owe', 120);
 
 select is((select count(*)::int from public.darets), 1, 'A voit sa daret');
 
@@ -34,7 +34,7 @@ select set_config('request.jwt.claims', '{"sub":"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbb
 select is((select count(*)::int from public.darets), 0, 'B ne voit pas la daret de A');
 select is((select count(*)::int from public.debts), 0, 'B ne voit pas les dettes de A');
 
-update public.debts set paid = 120 where id = 'a0000000-0000-0000-0000-0000000000e1';
+update public.debts set paid = 120 where person = 'Hanout';
 delete from public.darets;
 
 select throws_ok(

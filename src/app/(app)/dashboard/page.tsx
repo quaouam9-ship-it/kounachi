@@ -53,12 +53,13 @@ export default async function DashboardPage() {
       .select("id, name, type, currency, opening_balance, archived")
       .eq("user_id", user.id)
       .order("created_at"),
-    supabase.from("goals").select("name, target_amount, saved_amount, target_date").eq("user_id", user.id),
+    // Objectifs et dettes clôturés : exclus du reste à dépenser et des rappels.
+    supabase.from("goals").select("name, target_amount, saved_amount, target_date").eq("user_id", user.id).is("closed_at", null),
     supabase
       .from("darets")
       .select("name, contribution, members, my_turn, start_month, last_paid_month, received")
       .eq("user_id", user.id),
-    supabase.from("debts").select("person, direction, amount, paid, due_date").eq("user_id", user.id),
+    supabase.from("debts").select("person, direction, amount, paid, due_date").eq("user_id", user.id).is("closed_at", null),
     supabase
       .from("transactions")
       .select("id, account_id, kind, amount, occurred_on, description, categories(name, key)")

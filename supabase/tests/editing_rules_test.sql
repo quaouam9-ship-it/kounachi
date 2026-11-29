@@ -111,15 +111,15 @@ select lives_ok(
 -- ---------------------------------------------------------------------------
 -- Dettes : sens figé après un remboursement
 -- ---------------------------------------------------------------------------
-insert into public.debts (id, person, direction, amount, paid) values
-  ('a0000000-0000-0000-0000-0000000000d1', 'Hanout', 'i_owe', 100, 20),
-  ('a0000000-0000-0000-0000-0000000000d2', 'Cousin', 'i_owe', 100, 0);
+insert into public.debts (person, direction, amount, paid) values
+  ('Hanout', 'i_owe', 100, 20),
+  ('Cousin', 'i_owe', 100, 0);
 select throws_ok(
-  $$ update public.debts set direction = 'owed_to_me' where id = 'a0000000-0000-0000-0000-0000000000d1' $$,
+  $$ update public.debts set direction = 'owed_to_me' where person = 'Hanout' $$,
   '23514', 'debt_direction_locked', 'le sens d''une dette déjà en partie remboursée est figé'
 );
 select lives_ok(
-  $$ update public.debts set direction = 'owed_to_me' where id = 'a0000000-0000-0000-0000-0000000000d2' $$,
+  $$ update public.debts set direction = 'owed_to_me' where person = 'Cousin' $$,
   'le sens d''une dette sans remboursement peut être corrigé'
 );
 

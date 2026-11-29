@@ -1,21 +1,13 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
-import { ConfirmButton } from "@/components/confirm-button";
-import { IconBook, IconMoon, IconPlus, IconSheep, IconSun, IconTarget, IconTrash } from "@/components/icons";
+import { IconArchive, IconPlus, IconSheep } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 import { DEFAULT_CURRENCY, formatMoney, localDate } from "@/lib/format";
 import { fmt, intlLocale } from "@/lib/i18n/dict";
 import { getDict, getLang } from "@/lib/i18n/server";
-import { daysBetween, monthlyNeeded, seasonalOccasions, type GoalKind } from "@/lib/planning";
-import { addToGoal, createGoal, deleteGoal } from "./actions";
-
-const KIND_STYLE: Record<GoalKind, { Icon: typeof IconMoon; tone: string }> = {
-  aid_adha: { Icon: IconSheep, tone: "gold" },
-  ramadan: { Icon: IconMoon, tone: "ai" },
-  rentree: { Icon: IconBook, tone: "" },
-  summer: { Icon: IconSun, tone: "income" },
-  custom: { Icon: IconTarget, tone: "" },
-};
+import { daysBetween, seasonalOccasions } from "@/lib/planning";
+import { createGoal } from "./actions";
+import { GoalCard, KIND_STYLE, type Goal } from "./goal-card";
 
 export default async function GoalsPage({ searchParams }: { searchParams: Promise<{ prepare?: string }> }) {
   const { supabase, user } = await requireUser();
@@ -28,12 +20,15 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
   const [{ data: goals }, { data: settings }] = await Promise.all([
     supabase
       .from("goals")
-      .select("id, name, kind, target_amount, saved_amount, target_date")
+      .select("id, name, kind, target_amount, saved_amount, target_date, closed_at")
       .eq("user_id", user.id)
       .order("target_date", { ascending: true, nullsFirst: false }),
     supabase.from("user_settings").select("currency").eq("user_id", user.id).single(),
   ]);
   const currency = settings?.currency ?? DEFAULT_CURRENCY;
+  const allGoals = (goals ?? []) as Goal[];
+  const activeGoals = allGoals.filter((g) => !g.closed_at);
+  const closedGoals = allGoals.filter((g) => g.closed_at);
   const money = (n: number) => formatMoney(n, currency, locale);
 
   const occasions = seasonalOccasions(today);
@@ -68,64 +63,11 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
         <p className="muted" style={{ margin: "12px 0 0", fontSize: 12 }}>{t.goals.hijriNote}</p>
       </section>
 
-      {goals?.length ? (
+      {activeGoals.length ? (
         <div className="grid">
-          {goals.map((g) => {
-            const { Icon, tone } = KIND_STYLE[(g.kind as GoalKind) ?? "custom"] ?? KIND_STYLE.custom;
-            const target = Number(g.target_amount);
-            const saved = Number(g.saved_amount);
-            const pct = Math.min(100, Math.round((saved / target) * 100));
-            const monthly = monthlyNeeded(g, today);
-            const reached = saved >= target;
-            return (
-              <section className="card goal" key={g.id}>
-                <div className="card-head">
-                  <h2><span className={`chip-icon ${tone}`}><Icon /></span><span dir="auto">{g.name}</span></h2>
-                  <form action={deleteGoal}>
-                    <input type="hidden" name="id" value={g.id} />
-                    <ConfirmButton
-                      className="icon-btn"
-                      label={t.goals.deleteGoal}
-                      message={fmt(t.confirm.goal, { name: g.name })}
-                    >
-                      <IconTrash />
-                    </ConfirmButton>
-                  </form>
-                </div>
-                <p className="goal-amounts">
-                  <strong>{money(saved)}</strong> <span className="muted">/ {money(target)}</span>
-                </p>
-                <div className="progress" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>
-                {reached ? (
-                  <p className="notice" style={{ marginTop: 12 }}>{t.goals.reached}</p>
-                ) : (
-                  <div className="goal-facts">
-                    <span>{fmt(t.goals.remaining, { amount: money(target - saved) })}</span>
-                    {g.target_date && (
-                      <span>
-                        {formatDate(g.target_date)} ·{" "}
-                        {g.target_date < today ? t.goals.datePassed : fmt(t.goals.inDays, { days: daysBetween(today, g.target_date) })}
-                      </span>
-                    )}
-                    {monthly !== null && <strong className="goal-monthly">{fmt(t.goals.monthly, { amount: money(monthly) })}</strong>}
-                  </div>
-                )}
-                {!reached && (
-                  <ActionForm action={addToGoal} className="inline-form">
-                    <input type="hidden" name="id" value={g.id} />
-                    <input
-                      name="amount"
-                      inputMode="decimal"
-                      placeholder={monthly ? String(monthly).replace(".", ",") : "0,00"}
-                      aria-label={t.goals.addMoney}
-                      required
-                    />
-                    <button type="submit" className="income"><IconPlus /> {t.goals.addMoney}</button>
-                  </ActionForm>
-                )}
-              </section>
-            );
-          })}
+          {activeGoals.map((g) => (
+            <GoalCard key={g.id} g={g} t={t} money={money} formatDate={formatDate} today={today} />
+          ))}
         </div>
       ) : (
         <section className="card empty">
@@ -133,6 +75,20 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
           <p><strong>{t.goals.empty}</strong></p>
           <p>{t.goals.emptyHint}</p>
         </section>
+      )}
+
+      {closedGoals.length > 0 && (
+        <details className="card archived-section" style={{ marginTop: 20 }}>
+          <summary>
+            <span className="chip-icon"><IconArchive /></span>
+            {fmt(t.goals.closedSection, { count: closedGoals.length })}
+          </summary>
+          <div className="grid" style={{ marginTop: 14 }}>
+            {closedGoals.map((g) => (
+              <GoalCard key={g.id} g={g} t={t} money={money} formatDate={formatDate} today={today} />
+            ))}
+          </div>
+        </details>
       )}
 
       <section className="card" id="new-goal" style={{ marginTop: 20 }}>

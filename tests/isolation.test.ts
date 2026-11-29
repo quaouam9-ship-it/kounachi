@@ -294,6 +294,59 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
     expect(mine).toEqual({ name: "Cadeaux & fêtes", hidden: false });
   });
 
+  // --- Objectifs et dettes : modifier, clôturer, remboursements reliés (lot E) ---
+  it("objectif : modifier, clôturer, rouvrir ; jamais plus de mis de côté que de visé", async () => {
+    const { data: goal } = await me.client
+      .from("goals").insert({ user_id: me.id, name: "Aïd", kind: "aid_adha", target_amount: 4000, saved_amount: 500 })
+      .select("id").single();
+    const edited = await me.client.from("goals").update({ name: "Aïd 2027", target_amount: 4500 }).eq("id", goal!.id).select("name, target_amount");
+    expect(edited.data).toEqual([{ name: "Aïd 2027", target_amount: 4500 }]);
+    const tooMuch = await me.client.from("goals").update({ saved_amount: 5000 }).eq("id", goal!.id);
+    expect(tooMuch.error?.code).toBe("23514");
+    const kind = await me.client.from("goals").update({ kind: "ramadan" }).eq("id", goal!.id);
+    expect(kind.error?.code).toBe("42501");
+    await me.client.from("goals").update({ closed_at: new Date().toISOString() }).eq("id", goal!.id);
+    const add = await me.client.from("goals").update({ saved_amount: 600 }).eq("id", goal!.id);
+    expect(add.error?.message).toContain("goal_closed");
+    const reopened = await me.client.from("goals").update({ closed_at: null }).eq("id", goal!.id).select("closed_at");
+    expect(reopened.data).toEqual([{ closed_at: null }]);
+  });
+
+  it("dette : le remboursement relié tient à jour le reste dû (création, modification, suppression)", async () => {
+    const { data: debt } = await me.client
+      .from("debts").insert({ user_id: me.id, person: "Hanout", direction: "i_owe", amount: 120 }).select("id").single();
+    const paid = async () => (await me.client.from("debts").select("paid").eq("id", debt!.id).single()).data!.paid;
+    const { data: tx } = await me.client
+      .from("transactions")
+      .insert({ user_id: me.id, account_id: myAccountId, kind: "expense", amount: 40, debt_id: debt!.id })
+      .select("id").single();
+    expect(await paid()).toBe(40);
+    await me.client.from("transactions").update({ amount: 70 }).eq("id", tx!.id);
+    expect(await paid()).toBe(70);
+    const over = await me.client.from("transactions").update({ amount: 130 }).eq("id", tx!.id);
+    expect(over.error?.message).toContain("debt_overpaid");
+    const del = await me.client.from("debts").delete().eq("id", debt!.id);
+    expect(del.error?.code).toBe("23503");
+    await me.client.from("transactions").delete().eq("id", tx!.id);
+    expect(await paid()).toBe(0);
+  });
+
+  it("dette clôturée : plus aucun remboursement ; maman ne peut ni relier ni rouvrir", async () => {
+    const { data: debt } = await me.client
+      .from("debts").insert({ user_id: me.id, person: "Cousin", direction: "owed_to_me", amount: 300 }).select("id").single();
+    await me.client.from("debts").update({ closed_at: new Date().toISOString() }).eq("id", debt!.id);
+    const repay = await me.client
+      .from("transactions").insert({ user_id: me.id, account_id: myAccountId, kind: "income", amount: 10, debt_id: debt!.id });
+    expect(repay.error?.message).toContain("debt_closed");
+    const { data: momAccount } = await mom.client
+      .from("accounts").insert({ user_id: mom.id, name: "Compte E" }).select("id").single();
+    const link = await mom.client
+      .from("transactions").insert({ user_id: mom.id, account_id: momAccount!.id, kind: "income", amount: 1, debt_id: debt!.id });
+    expect(link.error?.code).toBe("23503");
+    const reopen = await mom.client.from("debts").update({ closed_at: null }).eq("id", debt!.id).select();
+    expect(reopen.data).toEqual([]);
+  });
+
   it("supprimer le compte de maman n'affecte pas mes données", async () => {
     const { count: before } = await me.client
       .from("transactions").select("*", { count: "exact", head: true });

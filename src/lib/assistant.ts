@@ -52,14 +52,14 @@ export async function buildFinancialContext(supabase: SupabaseClient, userId: st
       .select("amount, month, categories(name)")
       .eq("user_id", userId)
       .eq("month", month),
-    supabase.from("goals").select("name, kind, target_amount, saved_amount, target_date").eq("user_id", userId),
+    supabase.from("goals").select("name, kind, target_amount, saved_amount, target_date, closed_at").eq("user_id", userId),
   ]);
   const [darets, debts] = await Promise.all([
     supabase
       .from("darets")
       .select("name, contribution, members, my_turn, start_month, last_paid_month, received")
       .eq("user_id", userId),
-    supabase.from("debts").select("person, direction, amount, paid, due_date, note").eq("user_id", userId),
+    supabase.from("debts").select("person, direction, amount, paid, due_date, note, closed_at").eq("user_id", userId),
   ]);
 
   const byCategory: Record<string, { income: number; expense: number }> = {};

@@ -5,12 +5,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-form";
 import { requireUser } from "@/lib/auth";
-import { transactionErrorMessage } from "@/lib/db-errors";
+import { debtErrorMessage, transactionErrorMessage } from "@/lib/db-errors";
 import { localDate } from "@/lib/format";
 import { fmt } from "@/lib/i18n/dict";
 import { getDict } from "@/lib/i18n/server";
 import { daretStatus, debtRemaining, monthStart } from "@/lib/planning";
-import { positiveAmount } from "@/lib/schemas";
+import { debtEditSchema, debtRepaySchema, positiveAmount } from "@/lib/schemas";
 
 // Toutes ces actions : utilisateur pris dans la session, client soumis à la RLS,
 // filtre user_id en plus (défense en profondeur).
@@ -37,7 +37,7 @@ async function categoryId(supabase: SupabaseClient, userId: string, key: string,
 async function recordTransaction(
   supabase: SupabaseClient,
   userId: string,
-  tx: { account_id: string; kind: "income" | "expense"; amount: number; description: string; categoryKey: string },
+  tx: { account_id: string; kind: "income" | "expense"; amount: number; description: string; categoryKey: string; debt_id?: string },
 ) {
   const category_id = await categoryId(supabase, userId, tx.categoryKey, tx.kind);
   return supabase.from("transactions").insert({
@@ -48,6 +48,7 @@ async function recordTransaction(
     description: tx.description.slice(0, 200),
     category_id,
     occurred_on: localDate(),
+    ...(tx.debt_id ? { debt_id: tx.debt_id } : {}),
   });
 }
 
@@ -186,46 +187,114 @@ export async function createDebt(_prev: ActionState, formData: FormData): Promis
   return { notice: c.saved };
 }
 
+/**
+ * Rembourser une dette.
+ * - Avec un compte : l'opération est créée RELIÉE à la dette (debt_id) ; c'est la
+ *   base qui met à jour le montant remboursé (et refuse un dépassement, une dette
+ *   clôturée ou un mauvais type d'opération).
+ * - Sans compte : seul le compteur de la dette avance, avec les mêmes garde-fous.
+ */
 export async function repayDebt(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, user } = await requireUser();
   const t = await getDict();
-  const id = z.uuid().safeParse(formData.get("id"));
-  const amount = positiveAmount(t.errors).safeParse(formData.get("amount"));
-  const account = optionalAccount.safeParse(formData.get("account_id"));
-  if (!id.success || !account.success) return { error: t.carnet.notFound };
-  if (!amount.success) return { error: amount.error.issues[0].message };
+  const parsed = debtRepaySchema(t.errors).safeParse({
+    id: formData.get("id"),
+    amount: formData.get("amount"),
+    account_id: formData.get("account_id"),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const { data: debt } = await supabase
     .from("debts")
-    .select("id, person, direction, amount, paid")
-    .eq("id", id.data)
+    .select("id, person, direction, amount, paid, closed_at")
+    .eq("id", parsed.data.id)
     .eq("user_id", user.id)
     .maybeSingle();
-  if (!debt) return { error: t.carnet.notFound };
-  if (amount.data > debtRemaining(debt) + 0.001) return { error: t.carnet.repayTooMuch };
+  if (!debt) return { error: t.errors.debtNotFound };
+  if (debt.closed_at) return { error: t.errors.debtClosed };
+  if (parsed.data.amount > debtRemaining(debt) + 0.001) return { error: t.errors.debtOverpaid };
 
-  if (account.data) {
+  if (parsed.data.account_id) {
     const iOwe = debt.direction === "i_owe";
     const { error } = await recordTransaction(supabase, user.id, {
-      account_id: account.data,
+      account_id: parsed.data.account_id,
       kind: iOwe ? "expense" : "income",
-      amount: amount.data,
+      amount: parsed.data.amount,
       description: fmt(t.carnet.txRepay, { person: debt.person }),
       categoryKey: iOwe ? "loan" : "other_income",
+      debt_id: debt.id,
     });
     if (error) return { error: transactionErrorMessage(error, t.errors) };
+  } else {
+    const { error } = await supabase
+      .from("debts")
+      .update({ paid: Math.round((Number(debt.paid) + parsed.data.amount) * 100) / 100 })
+      .eq("id", debt.id)
+      .eq("user_id", user.id);
+    if (error) return { error: debtErrorMessage(error, t.errors) };
   }
-  const paid = Math.min(Number(debt.amount), Number(debt.paid) + amount.data);
-  const { error } = await supabase.from("debts").update({ paid }).eq("id", debt.id).eq("user_id", user.id);
-  if (error) return { error: t.errors.saveFailed };
   refresh();
   return { notice: t.carnet.saved };
 }
 
-export async function deleteDebt(formData: FormData) {
+/** Modifier personne, montant (≥ remboursé), échéance, note et sens (sans remboursement). */
+export async function updateDebt(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, user } = await requireUser();
-  const id = z.uuid().safeParse(formData.get("id"));
-  if (!id.success) return;
-  await supabase.from("debts").delete().eq("id", id.data).eq("user_id", user.id);
+  const t = await getDict();
+  const parsed = debtEditSchema(t.errors).safeParse({
+    id: formData.get("id"),
+    person: formData.get("person"),
+    amount: formData.get("amount"),
+    due_date: formData.get("due_date"),
+    note: formData.get("note") ?? "",
+    direction: formData.get("direction") ?? undefined,
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { id, direction, ...fields } = parsed.data;
+
+  const { data, error } = await supabase
+    .from("debts")
+    .update(direction ? { ...fields, direction } : fields)
+    .eq("id", id)
+    .eq("user_id", user.id)
+    .select("id");
+  if (error) return { error: debtErrorMessage(error, t.errors) };
+  if (!data?.length) return { error: t.errors.debtNotFound };
   refresh();
+  return { notice: t.carnet.saved };
+}
+
+/** Clôturer (après confirmation) ou rouvrir une dette / créance. */
+export async function setDebtClosed(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, user } = await requireUser();
+  const t = await getDict();
+  const id = z.uuid().safeParse(formData.get("id"));
+  if (!id.success) return { error: t.errors.debtNotFound };
+  const close = formData.get("closed") === "true";
+
+  const { data, error } = await supabase
+    .from("debts")
+    .update({ closed_at: close ? new Date().toISOString() : null })
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .select("id");
+  if (error) return { error: debtErrorMessage(error, t.errors) };
+  if (!data?.length) return { error: t.errors.debtNotFound };
+  refresh();
+  return { notice: close ? t.carnet.closedNotice : t.carnet.reopened };
+}
+
+/**
+ * Supprimer une dette : refusé par la base (ON DELETE RESTRICT) dès qu'un
+ * remboursement est relié, pour ne jamais laisser d'opération orpheline.
+ */
+export async function deleteDebt(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, user } = await requireUser();
+  const t = await getDict();
+  const id = z.uuid().safeParse(formData.get("id"));
+  if (!id.success) return { error: t.errors.debtNotFound };
+  const { error } = await supabase.from("debts").delete().eq("id", id.data).eq("user_id", user.id);
+  if (error) return { error: error.code === "23503" ? t.errors.debtHasRepayments : t.errors.deleteFailed };
+  refresh();
+  return {};
 }

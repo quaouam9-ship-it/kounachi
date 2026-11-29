@@ -8,6 +8,9 @@ import {
   categoryCreateSchema,
   categoryRenameSchema,
   categoryVisibilitySchema,
+  debtEditSchema,
+  debtRepaySchema,
+  goalEditSchema,
 } from "../src/lib/schemas";
 
 describe.each(["fr", "ar"] as const)("catégories (%s)", (lang) => {
@@ -27,6 +30,35 @@ describe.each(["fr", "ar"] as const)("catégories (%s)", (lang) => {
     const v = categoryVisibilitySchema(e).safeParse({ id: ID, hidden: "true" });
     expect(v.success && v.data.hidden).toBe(true);
     expect(categoryVisibilitySchema(e).safeParse({ id: ID, hidden: "peut-être" }).success).toBe(false);
+  });
+});
+
+describe.each(["fr", "ar"] as const)("objectifs et dettes (%s)", (lang) => {
+  const e = DICTS[lang].errors;
+  const msg = (r: { success: boolean; error?: { issues: { message: string }[] } }) =>
+    r.success ? null : r.error!.issues[0].message;
+  const goal = { id: ID, name: "Aïd", target_amount: "4 000", saved_amount: "1 000,50", target_date: "2027-05-16" };
+  const debt = { id: ID, person: "Hanout", amount: "120", due_date: "", note: "" };
+
+  it("objectif valide, montants marocains et date facultative", () => {
+    const r = goalEditSchema(e).safeParse({ ...goal, target_date: "" });
+    expect(r.success && [r.data.target_amount, r.data.saved_amount, r.data.target_date]).toEqual([4000, 1000.5, null]);
+  });
+  it("objectif : mis de côté > visé refusé, nom requis, montant visé > 0", () => {
+    expect(msg(goalEditSchema(e).safeParse({ ...goal, saved_amount: "5000" }))).toBe(e.goalSavedAboveTarget);
+    expect(msg(goalEditSchema(e).safeParse({ ...goal, name: " " }))).toBe(e.goalNameRequired);
+    expect(msg(goalEditSchema(e).safeParse({ ...goal, target_amount: "0" }))).toBe(e.amountPositive);
+  });
+  it("dette : personne requise, montant positif, sens facultatif", () => {
+    expect(debtEditSchema(e).safeParse(debt).success).toBe(true);
+    expect(msg(debtEditSchema(e).safeParse({ ...debt, person: "" }))).toBe(e.debtPersonRequired);
+    expect(msg(debtEditSchema(e).safeParse({ ...debt, amount: "-5" }))).toBe(e.amountPositive);
+    expect(msg(debtEditSchema(e).safeParse({ ...debt, id: "x" }))).toBe(e.debtNotFound);
+  });
+  it("remboursement : montant positif, compte facultatif", () => {
+    const noAccount = debtRepaySchema(e).safeParse({ id: ID, amount: "50", account_id: "" });
+    expect(noAccount.success && noAccount.data.account_id).toBeUndefined();
+    expect(msg(debtRepaySchema(e).safeParse({ id: ID, amount: "0" }))).toBe(e.amountPositive);
   });
 });
 

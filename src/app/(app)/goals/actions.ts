@@ -4,16 +4,27 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-form";
 import { requireUser } from "@/lib/auth";
+import { goalErrorMessage } from "@/lib/db-errors";
 import { getDict } from "@/lib/i18n/server";
-import { positiveAmount } from "@/lib/schemas";
+import { goalEditSchema, positiveAmount } from "@/lib/schemas";
+
+// Règles communes : utilisateur pris dans la session, validation Zod (fr / ar),
+// RLS + double authentification imposées par la base, filtre user_id, droits
+// par colonne (le type d'objectif n'est jamais modifiable). Invariants en base :
+// 0 ≤ mis de côté ≤ visé, visé > 0, rien n'est ajouté à un objectif clôturé.
 
 const KINDS = ["custom", "aid_adha", "ramadan", "rentree", "summer"] as const;
+
+function refresh() {
+  revalidatePath("/goals");
+  revalidatePath("/dashboard");
+}
 
 export async function createGoal(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, user } = await requireUser();
   const t = await getDict();
   const schema = z.object({
-    name: z.string().trim().min(1, t.goals.invalid).max(80, t.goals.invalid),
+    name: z.string().trim().min(1, t.errors.goalNameRequired).max(80, t.errors.nameTooLong),
     kind: z.enum(KINDS).catch("custom"),
     target_amount: positiveAmount(t.errors),
     saved_amount: z.preprocess(
@@ -30,17 +41,33 @@ export async function createGoal(_prev: ActionState, formData: FormData): Promis
     target_date: formData.get("target_date"),
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const data = parsed.data;
+  if (parsed.data.saved_amount > parsed.data.target_amount) return { error: t.errors.goalSavedAboveTarget };
 
-  const { error } = await supabase.from("goals").insert({
-    ...data,
-    saved_amount: Math.min(data.saved_amount, data.target_amount),
-    user_id: user.id,
-  });
-  if (error) return { error: t.goals.invalid };
-  revalidatePath("/goals");
-  revalidatePath("/dashboard");
+  const { error } = await supabase.from("goals").insert({ ...parsed.data, user_id: user.id });
+  if (error) return { error: goalErrorMessage(error, t.errors) };
+  refresh();
   return { notice: t.goals.created };
+}
+
+/** Modifier nom, montant visé, montant mis de côté (correction) et date. */
+export async function updateGoal(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, user } = await requireUser();
+  const t = await getDict();
+  const parsed = goalEditSchema(t.errors).safeParse({
+    id: formData.get("id"),
+    name: formData.get("name"),
+    target_amount: formData.get("target_amount"),
+    saved_amount: formData.get("saved_amount"),
+    target_date: formData.get("target_date"),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { id, ...fields } = parsed.data;
+
+  const { data, error } = await supabase.from("goals").update(fields).eq("id", id).eq("user_id", user.id).select("id");
+  if (error) return { error: goalErrorMessage(error, t.errors) };
+  if (!data?.length) return { error: t.errors.goalNotFound };
+  refresh();
+  return { notice: t.goals.updated };
 }
 
 export async function addToGoal(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -48,24 +75,43 @@ export async function addToGoal(_prev: ActionState, formData: FormData): Promise
   const t = await getDict();
   const id = z.uuid().safeParse(formData.get("id"));
   const amount = positiveAmount(t.errors).safeParse(formData.get("amount"));
-  if (!id.success) return { error: t.goals.notFound };
+  if (!id.success) return { error: t.errors.goalNotFound };
   if (!amount.success) return { error: amount.error.issues[0].message };
 
-  // La RLS garantit qu'on ne lit / modifie que ses propres objectifs.
   const { data: goal } = await supabase
     .from("goals")
-    .select("saved_amount, target_amount")
+    .select("saved_amount, target_amount, closed_at")
     .eq("id", id.data)
     .eq("user_id", user.id)
     .maybeSingle();
-  if (!goal) return { error: t.goals.notFound };
+  if (!goal) return { error: t.errors.goalNotFound };
+  if (goal.closed_at) return { error: t.errors.goalClosed };
 
   const saved = Math.min(Number(goal.target_amount), Number(goal.saved_amount) + amount.data);
   const { error } = await supabase.from("goals").update({ saved_amount: saved }).eq("id", id.data).eq("user_id", user.id);
-  if (error) return { error: t.errors.saveFailed };
-  revalidatePath("/goals");
-  revalidatePath("/dashboard");
+  if (error) return { error: goalErrorMessage(error, t.errors) };
+  refresh();
   return { notice: t.goals.added };
+}
+
+/** Clôturer (après confirmation) ou rouvrir un objectif. */
+export async function setGoalClosed(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, user } = await requireUser();
+  const t = await getDict();
+  const id = z.uuid().safeParse(formData.get("id"));
+  if (!id.success) return { error: t.errors.goalNotFound };
+  const close = formData.get("closed") === "true";
+
+  const { data, error } = await supabase
+    .from("goals")
+    .update({ closed_at: close ? new Date().toISOString() : null })
+    .eq("id", id.data)
+    .eq("user_id", user.id)
+    .select("id");
+  if (error) return { error: goalErrorMessage(error, t.errors) };
+  if (!data?.length) return { error: t.errors.goalNotFound };
+  refresh();
+  return { notice: close ? t.goals.closedNotice : t.goals.reopened };
 }
 
 export async function deleteGoal(formData: FormData) {
@@ -73,6 +119,5 @@ export async function deleteGoal(formData: FormData) {
   const id = z.uuid().safeParse(formData.get("id"));
   if (!id.success) return;
   await supabase.from("goals").delete().eq("id", id.data).eq("user_id", user.id);
-  revalidatePath("/goals");
-  revalidatePath("/dashboard");
+  refresh();
 }

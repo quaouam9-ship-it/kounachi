@@ -24,7 +24,7 @@ export default async function AddPage({
     const { data: tx } = id.success
       ? await supabase
           .from("transactions")
-          .select("id, kind, amount, occurred_on, description, category_id, account_id")
+          .select("id, kind, amount, occurred_on, description, category_id, account_id, debts(person)")
           .eq("id", id.data)
           .eq("user_id", user.id)
           .maybeSingle()
@@ -45,6 +45,8 @@ export default async function AddPage({
       description: tx.description,
       category_id: tx.category_id,
       account_id: tx.account_id,
+      // Remboursement relié à une dette : le reste dû suit automatiquement (base de données).
+      debtPerson: (tx.debts as unknown as { person: string } | null)?.person ?? null,
     };
   }
 

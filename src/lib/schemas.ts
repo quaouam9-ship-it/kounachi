@@ -68,6 +68,46 @@ export const categoryRenameSchema = (e: Dict["errors"]) =>
 export const categoryVisibilitySchema = (e: Dict["errors"]) =>
   z.object({ id: z.uuid(e.categoryNotFound), hidden: z.enum(["true", "false"]).transform((v) => v === "true") });
 
+// ---------------------------------------------------------------------------
+// Objectifs et dettes (lot E)
+// ---------------------------------------------------------------------------
+const cleanNumber = (v: unknown) => (typeof v === "string" ? v.replace(/[\s  ]/g, "").replace(",", ".") : v);
+const nonNegativeAmount = (e: Dict["errors"]) =>
+  z.preprocess(
+    (v) => (v === "" || v == null ? 0 : cleanNumber(v)),
+    z.coerce.number(e.invalidAmount).finite(e.invalidAmount).min(0, e.invalidAmount).max(1e11, e.amountTooBig),
+  );
+const optionalDate = (e: Dict["errors"]) =>
+  z.preprocess((v) => (v === "" || v == null ? null : v), z.iso.date(e.invalidDate).nullable());
+
+export const goalEditSchema = (e: Dict["errors"]) =>
+  z
+    .object({
+      id: z.uuid(e.goalNotFound),
+      name: z.string().trim().min(1, e.goalNameRequired).max(80, e.nameTooLong),
+      target_amount: positiveAmount(e),
+      saved_amount: nonNegativeAmount(e),
+      target_date: optionalDate(e),
+    })
+    .refine((g) => g.saved_amount <= g.target_amount, { message: e.goalSavedAboveTarget, path: ["saved_amount"] });
+
+export const debtEditSchema = (e: Dict["errors"]) =>
+  z.object({
+    id: z.uuid(e.debtNotFound),
+    person: z.string().trim().min(1, e.debtPersonRequired).max(80, e.nameTooLong),
+    amount: positiveAmount(e),
+    due_date: optionalDate(e),
+    note: z.string().trim().max(200, e.descriptionTooLong).default(""),
+    direction: z.enum(["i_owe", "owed_to_me"], e.debtNotFound).optional(),
+  });
+
+export const debtRepaySchema = (e: Dict["errors"]) =>
+  z.object({
+    id: z.uuid(e.debtNotFound),
+    amount: positiveAmount(e),
+    account_id: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.uuid(e.accountNotFound).optional()),
+  });
+
 /** Montant positif saisi dans un formulaire (virgule acceptée). */
 export const positiveAmount = (e: Dict["errors"]) =>
   z.preprocess(

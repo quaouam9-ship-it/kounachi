@@ -18,6 +18,8 @@ export function ConfirmButton({
   label,
   onConfirm,
   variant = "delete",
+  title,
+  confirmLabel,
 }: {
   message: string;
   children: React.ReactNode;
@@ -25,6 +27,9 @@ export function ConfirmButton({
   label?: string;
   onConfirm?: () => void;
   variant?: "delete" | "archive";
+  /** Titre et bouton de confirmation personnalisés (ex. « Clôturer cette dette ? »). */
+  title?: string;
+  confirmLabel?: string;
 }) {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -61,7 +66,7 @@ export function ConfirmButton({
       >
         <div className="confirm-body">
           <span className={`chip-icon ${archive ? "gold" : "danger"}`}>{archive ? <IconArchive /> : <IconTrash />}</span>
-          <h2 id={titleId}>{archive ? t.confirm.archiveTitle : t.confirm.title}</h2>
+          <h2 id={titleId}>{title ?? (archive ? t.confirm.archiveTitle : t.confirm.title)}</h2>
           <p dir="auto">{message}</p>
           {!archive && <p className="muted small">{t.confirm.irreversible}</p>}
           <div className="confirm-actions">
@@ -69,7 +74,7 @@ export function ConfirmButton({
               {t.common.cancel}
             </button>
             <button type="button" className={archive ? "" : "danger"} onClick={confirm}>
-              {archive ? t.confirm.archiveYes : t.confirm.yes}
+              {confirmLabel ?? (archive ? t.confirm.archiveYes : t.confirm.yes)}
             </button>
           </div>
         </div>

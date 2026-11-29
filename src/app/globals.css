@@ -743,3 +743,16 @@ a.tx-main:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 4
 .category-actions .category-rename[open] { flex-basis: 100%; }
 .category-actions .ghost { font-size: 13px; padding: 6px 8px; }
 .chips-manage { font-size: 13px; font-weight: 600; text-decoration: none; margin-inline-start: auto; }
+/* ------------------------------------------------------------------ */
+/* Objectifs et dettes : modifier, clôturer, rouvrir (lot E)           */
+/* ------------------------------------------------------------------ */
+.debt-actions, .goal-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 12px; margin-top: 10px; }
+.debt-actions > details.reveal, .goal-actions > details.reveal { margin-top: 0; padding-top: 0; border-top: 0; }
+.debt-actions > details[open], .goal-actions > details[open] { flex-basis: 100%; order: 2; }
+.debt-actions > .inline-actions, .goal-actions > .inline-actions { margin-inline-start: auto; order: 1; display: flex; }
+.inline-actions > fieldset { display: contents; }
+.debt-actions button.secondary, .goal-actions button.secondary { padding: 7px 12px; font-size: 13px; }
+.item-head .inline-actions { display: flex; }
+.finished-debts { margin-top: 16px; padding-top: 12px; border-top: 1px dashed var(--border); }
+.finished-debts > summary { font-size: 15px; }
+.card.goal.item-archived { opacity: .8; }
