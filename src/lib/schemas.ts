@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CURRENCIES } from "./format";
 import type { Dict } from "./i18n/dict";
 
 /** Validation d'une transaction (messages dans la langue de l'utilisateur). */
@@ -14,6 +15,42 @@ export const transactionSchema = (e: Dict["errors"]) =>
       .max(1e11, e.amountTooBig),
     occurred_on: z.iso.date(e.invalidDate),
     description: z.string().trim().max(200, e.descriptionTooLong).default(""),
+  });
+
+// ---------------------------------------------------------------------------
+// Comptes
+// ---------------------------------------------------------------------------
+export const ACCOUNT_TYPES = ["checking", "savings", "credit", "cash", "investment", "mobile_wallet", "daret", "other"] as const;
+
+/** Montant signé (solde initial d'une carte de crédit : négatif possible), format « 1 200,50 » accepté. */
+const signedAmount = (e: Dict["errors"]) =>
+  z.preprocess(
+    (v) => (typeof v === "string" ? v.replace(/[\s  ]/g, "").replace(",", ".") : v),
+    z.coerce.number(e.invalidOpening).finite(e.invalidOpening).min(-1e11, e.amountTooBig).max(1e11, e.amountTooBig),
+  );
+
+const accountName = (e: Dict["errors"]) => z.string().trim().min(1, e.nameRequired).max(80, e.nameTooLong);
+
+/** Création d'un compte. */
+export const accountCreateSchema = (e: Dict["errors"]) =>
+  z.object({
+    name: accountName(e),
+    type: z.enum(ACCOUNT_TYPES, e.invalidAccountType),
+    currency: z.enum(CURRENCIES, e.currencyUnsupported),
+    opening_balance: signedAmount(e),
+  });
+
+/**
+ * Modification d'un compte. La devise est facultative : le formulaire ne
+ * l'envoie que si le compte n'a aucune opération (la base refuse sinon).
+ */
+export const accountEditSchema = (e: Dict["errors"]) =>
+  z.object({
+    id: z.uuid(e.accountNotFound),
+    name: accountName(e),
+    type: z.enum(ACCOUNT_TYPES, e.invalidAccountType),
+    opening_balance: signedAmount(e),
+    currency: z.enum(CURRENCIES, e.currencyUnsupported).optional(),
   });
 
 /** Montant positif saisi dans un formulaire (virgule acceptée). */

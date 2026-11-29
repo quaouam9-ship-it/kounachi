@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { setLanguage } from "@/app/lang-actions";
 import { ActionForm } from "@/components/action-form";
-import { IconDownload, IconLock, IconShield, IconSliders, IconTrash } from "@/components/icons";
+import { IconDownload, IconLock, IconShield, IconSliders, IconTrash, IconWallet } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 import { CURRENCIES, DEFAULT_CURRENCY } from "@/lib/format";
 import { getDict, getLang } from "@/lib/i18n/server";
@@ -35,6 +35,9 @@ export default async function SettingsPage({
       <div className="page-head">
         <h1>{t.settings.title}</h1>
         <p>{t.settings.subtitle}</p>
+        <p style={{ marginTop: 12 }}>
+          <Link href="/accounts" className="btn secondary"><IconWallet /> {t.accounts.manageLink}</Link>
+        </p>
       </div>
 
       <div className="settings-grid">

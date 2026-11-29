@@ -4,31 +4,18 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-form";
 import { requireUser } from "@/lib/auth";
-import { CURRENCIES } from "@/lib/format";
-import type { Dict } from "@/lib/i18n/dict";
 import { getDict } from "@/lib/i18n/server";
+import { accountCreateSchema } from "@/lib/schemas";
 
 // Chaque Server Action est un endpoint HTTP public : elle revérifie donc
 // l'utilisateur côté serveur, ignore tout user_id venu du client, et passe par
 // un client soumis à la RLS. Les erreurs sont RENVOYÉES (pas lancées) pour être
 // affichées dans le formulaire, dans la langue de l'utilisateur.
 
-const accountSchema = (e: Dict["errors"]) =>
-  z.object({
-    name: z.string().trim().min(1, e.nameRequired).max(80, e.nameTooLong),
-    type: z.enum(["checking", "savings", "credit", "cash", "investment", "mobile_wallet", "daret", "other"]),
-    currency: z.enum(CURRENCIES, e.currencyUnsupported),
-    opening_balance: z.coerce
-      .number(e.invalidOpening)
-      .finite(e.invalidOpening)
-      .min(-1e11, e.amountTooBig)
-      .max(1e11, e.amountTooBig),
-  });
-
 export async function createAccount(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, user } = await requireUser();
   const { errors: e } = await getDict();
-  const parsed = accountSchema(e).safeParse({
+  const parsed = accountCreateSchema(e).safeParse({
     name: formData.get("name"),
     type: formData.get("type"),
     currency: formData.get("currency"),
@@ -39,6 +26,7 @@ export async function createAccount(_prev: ActionState, formData: FormData): Pro
   const { error } = await supabase.from("accounts").insert({ ...parsed.data, user_id: user.id });
   if (error) return { error: e.accountCreateFailed };
   revalidatePath("/dashboard");
+  revalidatePath("/accounts");
   return { notice: e.accountCreated };
 }
 

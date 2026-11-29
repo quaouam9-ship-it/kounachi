@@ -1,13 +1,15 @@
 "use client";
 
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { useI18n } from "./i18n-provider";
-import { IconTrash } from "./icons";
+import { IconArchive, IconTrash } from "./icons";
 
 /**
- * Bouton qui demande confirmation avant une suppression.
- * Par défaut, il soumet le formulaire qui le contient une fois confirmé ;
- * `onConfirm` permet une autre action (ex. effacer une saisie locale).
+ * Bouton qui demande confirmation avant une action sensible.
+ * Par défaut : suppression (définitive). `variant="archive"` : action
+ * réversible, sans icône poubelle ni mention « définitive ».
+ * Il soumet le formulaire qui le contient une fois confirmé ; `onConfirm`
+ * permet une autre action (ex. effacer une saisie locale).
  */
 export function ConfirmButton({
   message,
@@ -15,16 +17,20 @@ export function ConfirmButton({
   className,
   label,
   onConfirm,
+  variant = "delete",
 }: {
   message: string;
   children: React.ReactNode;
   className?: string;
   label?: string;
   onConfirm?: () => void;
+  variant?: "delete" | "archive";
 }) {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const archive = variant === "archive";
 
   const confirm = () => {
     dialog.current?.close();
@@ -47,23 +53,23 @@ export function ConfirmButton({
       <dialog
         ref={dialog}
         className="confirm-dialog"
-        aria-labelledby="confirm-title"
+        aria-labelledby={titleId}
         onClick={(e) => {
           // Un clic à côté de la fenêtre l'annule.
           if (e.target === dialog.current) dialog.current?.close();
         }}
       >
         <div className="confirm-body">
-          <span className="chip-icon danger"><IconTrash /></span>
-          <h2 id="confirm-title">{t.confirm.title}</h2>
+          <span className={`chip-icon ${archive ? "gold" : "danger"}`}>{archive ? <IconArchive /> : <IconTrash />}</span>
+          <h2 id={titleId}>{archive ? t.confirm.archiveTitle : t.confirm.title}</h2>
           <p dir="auto">{message}</p>
-          <p className="muted small">{t.confirm.irreversible}</p>
+          {!archive && <p className="muted small">{t.confirm.irreversible}</p>}
           <div className="confirm-actions">
             <button type="button" className="secondary" autoFocus onClick={() => dialog.current?.close()}>
               {t.common.cancel}
             </button>
-            <button type="button" className="danger" onClick={confirm}>
-              {t.confirm.yes}
+            <button type="button" className={archive ? "" : "danger"} onClick={confirm}>
+              {archive ? t.confirm.archiveYes : t.confirm.yes}
             </button>
           </div>
         </div>

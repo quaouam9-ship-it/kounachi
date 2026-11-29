@@ -1,39 +1,17 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
-import {
-  IconArrowDown,
-  IconArrowUp,
-  IconBank,
-  IconBell,
-  IconCard,
-  IconCash,
-  IconChart,
-  IconCircleUsers,
-  IconList,
-  IconPhone,
-  IconPiggy,
-  IconPlus,
-  IconWallet,
-  IconX,
-} from "@/components/icons";
+import { AccountCreateForm } from "@/components/account-create-form";
+import { AccountIcon } from "@/components/account-style";
+import { IconArrowDown, IconArrowUp, IconBell, IconList, IconPiggy, IconPlus, IconWallet, IconX } from "@/components/icons";
+import { accountBalances, totalsByCurrency } from "@/lib/balances";
 import { requireUser } from "@/lib/auth";
-import { CURRENCIES, DEFAULT_CURRENCY, formatMoney, localDate, localHour } from "@/lib/format";
+import { DEFAULT_CURRENCY, formatMoney, localDate, localHour } from "@/lib/format";
 import { categoryName, fmt, intlLocale } from "@/lib/i18n/dict";
 import { daretStatus, daysBetween, daysLeftInMonth, debtRemaining, monthlyNeeded } from "@/lib/planning";
 import { getDict, getLang } from "@/lib/i18n/server";
-import { createAccount, deleteTransaction } from "./actions";
+import { deleteTransaction } from "./actions";
 
-const ACCOUNT_TYPES: Record<string, { Icon: typeof IconBank; tone: string }> = {
-  checking: { Icon: IconBank, tone: "" },
-  savings: { Icon: IconPiggy, tone: "gold" },
-  credit: { Icon: IconCard, tone: "expense" },
-  cash: { Icon: IconCash, tone: "income" },
-  investment: { Icon: IconChart, tone: "ai" },
-  mobile_wallet: { Icon: IconPhone, tone: "" },
-  daret: { Icon: IconCircleUsers, tone: "gold" },
-  other: { Icon: IconWallet, tone: "" },
-};
 
 // Couleurs douces pour distinguer les catégories d'un coup d'œil.
 const CATEGORY_TONES = [
@@ -72,9 +50,8 @@ export default async function DashboardPage() {
     supabase.from("user_settings").select("currency, preferences").eq("user_id", user.id).single(),
     supabase
       .from("accounts")
-      .select("id, name, type, currency, opening_balance")
+      .select("id, name, type, currency, opening_balance, archived")
       .eq("user_id", user.id)
-      .eq("archived", false)
       .order("created_at"),
     supabase.from("goals").select("name, target_amount, saved_amount, target_date").eq("user_id", user.id),
     supabase
@@ -97,21 +74,19 @@ export default async function DashboardPage() {
   const hour = localHour();
   const greeting = hour < 5 || hour >= 18 ? t.dashboard.evening : t.dashboard.morning;
 
-  // Solde de chaque compte, dans SA devise.
-  const accountById = new Map((accounts ?? []).map((a) => [a.id, a]));
-  const balances = new Map<string, number>();
-  for (const a of accounts ?? []) balances.set(a.id, Number(a.opening_balance));
-  for (const tx of allTx ?? []) {
-    if (!balances.has(tx.account_id)) continue; // compte archivé
-    const sign = tx.kind === "income" ? 1 : -1;
-    balances.set(tx.account_id, balances.get(tx.account_id)! + sign * Number(tx.amount));
-  }
+  // Solde de chaque compte, dans SA devise. Les comptes archivés ne comptent
+  // plus dans le total (annoncé lors de l'archivage) mais restent nommés dans l'historique.
+  const allAccounts = accounts ?? [];
+  const activeAccounts = allAccounts.filter((a) => !a.archived);
+  const archivedAccounts = allAccounts.filter((a) => a.archived);
+  const accountById = new Map(activeAccounts.map((a) => [a.id, a]));
+  const anyAccountById = new Map(allAccounts.map((a) => [a.id, a]));
+  const balances = accountBalances(allAccounts, allTx ?? []);
 
   // Totaux PAR DEVISE : on n'additionne jamais des euros et des dirhams.
-  const totals = new Map<string, number>();
-  for (const a of accounts ?? []) {
-    totals.set(a.currency, (totals.get(a.currency) ?? 0) + (balances.get(a.id) ?? 0));
-  }
+  const totals = totalsByCurrency(activeAccounts, balances);
+  const archivedNotCounted = archivedAccounts.filter((a) => (balances.get(a.id) ?? 0) !== 0);
+  const archivedTotals = totalsByCurrency(archivedNotCounted, balances);
   if (totals.size === 0) totals.set(defaultCurrency, 0);
   const sortedTotals = [...totals.entries()].sort(([a], [b]) =>
     a === defaultCurrency ? -1 : b === defaultCurrency ? 1 : a.localeCompare(b),
@@ -225,16 +200,15 @@ export default async function DashboardPage() {
         <section className="card">
           <div className="card-head">
             <h2><span className="chip-icon"><IconWallet /></span>{t.dashboard.myAccounts}</h2>
-            <span className="badge">{accounts?.length ?? 0}</span>
+            <Link href="/accounts" className="manage-link">{t.accounts.manage}</Link>
           </div>
-          {accounts?.length ? (
+          {activeAccounts.length ? (
             <div className="account-list">
-              {accounts.map((a) => {
-                const type = ACCOUNT_TYPES[a.type] ?? ACCOUNT_TYPES.other;
+              {activeAccounts.map((a) => {
                 const bal = balances.get(a.id) ?? 0;
                 return (
                   <div className="account" key={a.id}>
-                    <span className={`chip-icon ${type.tone}`}><type.Icon /></span>
+                    <AccountIcon type={a.type} />
                     <div className="account-info">
                       <strong dir="auto">{a.name}</strong>
                       <span>{t.accountTypes[a.type] ?? a.type} · {a.currency}</span>
@@ -253,36 +227,17 @@ export default async function DashboardPage() {
               <p>{t.dashboard.addFirst}</p>
             </div>
           )}
-          <details className="reveal" open={!accounts?.length}>
-            <summary><IconPlus /> {t.dashboard.addAccount}</summary>
-            <ActionForm action={createAccount}>
-              <label>
-                {t.dashboard.name}
-                <input name="name" required maxLength={80} placeholder={t.dashboard.namePlaceholder} />
-              </label>
-              <div className="row-2">
-                <label>
-                  {t.dashboard.type}
-                  <select name="type" defaultValue="checking">
-                    {Object.keys(ACCOUNT_TYPES).map((v) => (
-                      <option key={v} value={v}>{t.accountTypes[v]}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {t.dashboard.currency}
-                  <select name="currency" defaultValue={defaultCurrency}>
-                    {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
-                  </select>
-                </label>
-              </div>
-              <label>
-                {t.dashboard.openingBalance}
-                <input name="opening_balance" type="number" step="0.01" defaultValue="0" inputMode="decimal" />
-              </label>
-              <button type="submit"><IconPlus /> {t.dashboard.createAccount}</button>
-            </ActionForm>
-          </details>
+          {archivedNotCounted.length > 0 && (
+            <p className="not-counted">
+              {fmt(t.accounts.notCounted, {
+                count: archivedNotCounted.length,
+                amount: [...archivedTotals.entries()].map(([c, v]) => formatMoney(v, c, locale)).join(" · "),
+              })}
+              {" — "}
+              <Link href="/accounts">{t.accounts.manage}</Link>
+            </p>
+          )}
+          <AccountCreateForm t={t} defaultCurrency={defaultCurrency} open={!allAccounts.length} />
         </section>
 
         <div className="stack-col">
@@ -335,7 +290,11 @@ export default async function DashboardPage() {
                     const catRow = tx.categories as unknown as { name: string; key: string | null } | null;
                     const rawCat = catRow?.name;
                     const cat = catRow ? categoryName(t, catRow.name, catRow.key) : undefined;
-                    const account = accountById.get(tx.account_id);
+                    // Compte archivé : vrai nom + « (archivé) », et montant dans SA devise.
+                    const account = anyAccountById.get(tx.account_id);
+                    const accountLabel = account
+                      ? account.archived ? `${account.name} ${t.quickAdd.archivedTag}` : account.name
+                      : t.dashboard.archivedAccount;
                     const title = tx.description || cat || (tx.kind === "income" ? t.dashboard.income : t.dashboard.expense);
                     const [bg, fg] = toneFor(rawCat ?? title);
                     return (
@@ -349,7 +308,7 @@ export default async function DashboardPage() {
                           title={t.quickAdd.editHint}
                         >
                           <strong dir="auto">{title}</strong>
-                          <span>{[cat, account?.name ?? t.dashboard.archivedAccount].filter(Boolean).join(" · ")}</span>
+                          <span>{[cat, accountLabel].filter(Boolean).join(" · ")}</span>
                         </Link>
                         <span className={`tx-amount ${tx.kind}`}>
                           {formatMoney(tx.amount, account?.currency ?? defaultCurrency, locale, tx.kind === "income" ? "+" : "−")}

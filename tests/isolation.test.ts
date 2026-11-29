@@ -206,6 +206,47 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
     expect(error).not.toBeNull();
   });
 
+  // --- Comptes : modifier, archiver, désarchiver (lot C) -----------------------
+  it("je peux modifier le nom, le type et le solde initial de mon compte", async () => {
+    const { data, error } = await me.client
+      .from("accounts")
+      .update({ name: "Compte principal", type: "savings", opening_balance: 900 })
+      .eq("id", myAccountId)
+      .select("name, type, opening_balance");
+    expect(error).toBeNull();
+    expect(data).toEqual([{ name: "Compte principal", type: "savings", opening_balance: 900 }]);
+  });
+
+  it("la devise est refusée si le compte a des opérations, acceptée s'il est vide", async () => {
+    const locked = await me.client.from("accounts").update({ currency: "EUR" }).eq("id", myAccountId);
+    expect(locked.error?.message).toContain("account_currency_locked");
+    const { data: empty } = await me.client
+      .from("accounts").insert({ user_id: me.id, name: "Vide", currency: "MAD" }).select("id").single();
+    const free = await me.client.from("accounts").update({ currency: "EUR" }).eq("id", empty!.id).select("currency");
+    expect(free.error).toBeNull();
+    expect(free.data).toEqual([{ currency: "EUR" }]);
+  });
+
+  it("je peux archiver puis désarchiver mon compte, sans toucher à ses opérations", async () => {
+    const before = await me.client.from("transactions").select("id", { count: "exact", head: true }).eq("account_id", myAccountId);
+    const archived = await me.client.from("accounts").update({ archived: true }).eq("id", myAccountId).select("archived");
+    expect(archived.data).toEqual([{ archived: true }]);
+    const restored = await me.client.from("accounts").update({ archived: false }).eq("id", myAccountId).select("archived");
+    expect(restored.data).toEqual([{ archived: false }]);
+    const after = await me.client.from("transactions").select("id", { count: "exact", head: true }).eq("account_id", myAccountId);
+    expect(after.count).toBe(before.count);
+  });
+
+  it("maman ne peut ni désarchiver ni modifier le solde ou la devise de mon compte", async () => {
+    await me.client.from("accounts").update({ archived: true }).eq("id", myAccountId);
+    const { data } = await mom.client
+      .from("accounts").update({ archived: false, opening_balance: 0, currency: "USD" }).eq("id", myAccountId).select();
+    expect(data).toEqual([]);
+    const { data: mine } = await me.client.from("accounts").select("archived, opening_balance, currency").eq("id", myAccountId).single();
+    expect(mine).toEqual({ archived: true, opening_balance: 900, currency: "MAD" });
+    await me.client.from("accounts").update({ archived: false }).eq("id", myAccountId);
+  });
+
   it("supprimer le compte de maman n'affecte pas mes données", async () => {
     const { error } = await admin.auth.admin.deleteUser(mom.id);
     expect(error).toBeNull();

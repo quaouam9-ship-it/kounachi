@@ -75,6 +75,15 @@ export const IconCircleUsers = (p: P) => (
     <path d="M9.5 6.5 6.5 14M14.5 6.5l3 7.5M7 17.5h10" />
   </Svg>
 );
+export const IconArchive = (p: P) => (
+  <Svg {...p}><rect x="2" y="3" width="20" height="5" rx="1" /><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4" /></Svg>
+);
+export const IconRestore = (p: P) => (
+  <Svg {...p}><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></Svg>
+);
+export const IconEdit = (p: P) => (
+  <Svg {...p}><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></Svg>
+);
 export const IconCamera = (p: P) => (
   <Svg {...p}>
     <path d="M14.5 4h-5L7.5 6.5H4a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8.5a2 2 0 0 0-2-2h-3.5z" />
