@@ -97,10 +97,66 @@ export async function buildFinancialContext(supabase: SupabaseClient, userId: st
   );
 }
 
-export async function askAssistant(
-  history: { role: "user" | "assistant"; content: string }[],
-  financialContext: string,
-): Promise<string> {
+type Turn = { role: "user" | "assistant"; content: string };
+
+/**
+ * Fournisseur : Gemini (offre gratuite de Google AI Studio) si GEMINI_API_KEY est
+ * définie, sinon Claude (ANTHROPIC_API_KEY). Attention : sur l'offre gratuite,
+ * Google peut utiliser les messages (donc les données financières envoyées)
+ * pour améliorer ses produits.
+ */
+export async function askAssistant(history: Turn[], financialContext: string): Promise<string> {
+  if (process.env.GEMINI_API_KEY) return askGemini(history, financialContext, process.env.GEMINI_API_KEY);
+  return askClaude(history, financialContext);
+}
+
+// Alias officiel qui suit le modèle Flash courant (les noms de version changent souvent).
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-flash-latest";
+
+type GeminiResponse = {
+  candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
+  promptFeedback?: { blockReason?: string };
+};
+
+export async function askGemini(history: Turn[], financialContext: string, apiKey: string): Promise<string> {
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`,
+    {
+      method: "POST",
+      // Clé en en-tête (jamais dans l'URL, qui peut finir dans des journaux).
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: `${SYSTEM_PROMPT}\n\nDonnées financières de l'utilisateur (JSON) :\n${financialContext}` }],
+        },
+        contents: history.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+        generationConfig: { maxOutputTokens: 4096 },
+      }),
+      signal: AbortSignal.timeout(60_000),
+    },
+  );
+  if (!res.ok) {
+    // Statut seulement : le corps d'erreur n'est pas recopié dans les journaux.
+    throw new Error(res.status === 429 ? "Gemini : quota gratuit atteint (429)" : `Gemini : erreur HTTP ${res.status}`);
+  }
+  const data = (await res.json()) as GeminiResponse;
+  if (data.promptFeedback?.blockReason) {
+    return "Je ne peux pas répondre à cette demande. Essayez de la reformuler.";
+  }
+  const candidate = data.candidates?.[0];
+  const text = (candidate?.content?.parts ?? [])
+    .filter((p) => !p.thought)
+    .map((p) => p.text ?? "")
+    .join("")
+    .trim();
+  if (candidate?.finishReason === "SAFETY" || candidate?.finishReason === "PROHIBITED_CONTENT") {
+    return text || "Je ne peux pas répondre à cette demande. Essayez de la reformuler.";
+  }
+  if (candidate?.finishReason === "MAX_TOKENS") return `${text}\n\n(Réponse tronquée.)`;
+  return text || "Je n'ai pas de réponse à proposer.";
+}
+
+async function askClaude(history: Turn[], financialContext: string): Promise<string> {
   const response = await anthropic().beta.messages.create({
     model: MODEL,
     max_tokens: 16000,
