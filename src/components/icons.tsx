@@ -75,7 +75,39 @@ export const IconCircleUsers = (p: P) => (
     <path d="M9.5 6.5 6.5 14M14.5 6.5l3 7.5M7 17.5h10" />
   </Svg>
 );
-export const IconChart =(p: P) => (
+export const IconMoon = (p: P) => (
+  <Svg {...p}><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></Svg>
+);
+export const IconSheep = (p: P) => (
+  <Svg {...p}>
+    <path d="M7 10a3 3 0 0 1 5-2.2A3 3 0 0 1 17 9a3 3 0 0 1 1 5.8V15a2 2 0 0 1-2 2H8a3 3 0 0 1-1-5.8z" />
+    <path d="M9 17v3M15 17v3M18 10.5l2.5-1" />
+  </Svg>
+);
+export const IconBook = (p: P) => (
+  <Svg {...p}><path d="M4 19.5V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2zm0 0A2 2 0 0 0 6 22h14" /></Svg>
+);
+export const IconSun = (p: P) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+  </Svg>
+);
+export const IconTarget = (p: P) => (
+  <Svg {...p}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></Svg>
+);
+export const IconNotebook = (p: P) => (
+  <Svg {...p}><rect x="5" y="3" width="15" height="18" rx="2" /><path d="M9 3v18M3 7h4M3 12h4M3 17h4M12 8h5M12 12h5" /></Svg>
+);
+export const IconBell = (p: P) => (
+  <Svg {...p}><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" /></Svg>
+);
+export const IconWifiOff = (p: P) => (
+  <Svg {...p}>
+    <path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M2 8.8a15 15 0 0 1 4.2-2.7M10.7 5.1A15 15 0 0 1 22 8.8M5 12.9a10 10 0 0 1 5.2-2.8M19 12.9a10 10 0 0 0-1.7-1.3M12 20h.01" />
+  </Svg>
+);
+export const IconChart = (p: P) => (
   <Svg {...p}><path d="M3 3v18h18" /><path d="M7 15l4-4 3 3 5-6" /></Svg>
 );
 export const IconPlus = (p: P) => (

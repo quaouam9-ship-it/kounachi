@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { I18nProvider } from "@/components/i18n-provider";
+import { ServiceWorkerRegister } from "@/components/offline-ui";
 import { getLang } from "@/lib/i18n/server";
 import "./globals.css";
 
@@ -24,6 +25,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
       <body>
         <I18nProvider lang={lang}>{children}</I18nProvider>
+        <ServiceWorkerRegister />
       </body>
     </html>
   );

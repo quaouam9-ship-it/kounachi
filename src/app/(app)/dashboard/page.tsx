@@ -1,8 +1,10 @@
+import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import {
   IconArrowDown,
   IconArrowUp,
   IconBank,
+  IconBell,
   IconCard,
   IconCash,
   IconChart,
@@ -17,8 +19,9 @@ import {
 import { requireUser } from "@/lib/auth";
 import { CURRENCIES, DEFAULT_CURRENCY, formatMoney, localDate, localHour } from "@/lib/format";
 import { categoryName, fmt, intlLocale } from "@/lib/i18n/dict";
+import { daretStatus, daysBetween, daysLeftInMonth, debtRemaining, monthlyNeeded } from "@/lib/planning";
 import { getDict, getLang } from "@/lib/i18n/server";
-import { createAccount, createTransaction, deleteTransaction } from "./actions";
+import { createAccount, deleteTransaction } from "./actions";
 
 const ACCOUNT_TYPES: Record<string, { Icon: typeof IconBank; tone: string }> = {
   checking: { Icon: IconBank, tone: "" },
@@ -58,19 +61,26 @@ export default async function DashboardPage() {
     { data: profile },
     { data: settings },
     { data: accounts },
-    { data: categories },
+    { data: goals },
+    { data: darets },
+    { data: debts },
     { data: transactions },
     { data: allTx },
   ] = await Promise.all([
     supabase.from("profiles").select("display_name").eq("user_id", user.id).maybeSingle(),
-    supabase.from("user_settings").select("currency").eq("user_id", user.id).single(),
+    supabase.from("user_settings").select("currency, preferences").eq("user_id", user.id).single(),
     supabase
       .from("accounts")
       .select("id, name, type, currency, opening_balance")
       .eq("user_id", user.id)
       .eq("archived", false)
       .order("created_at"),
-    supabase.from("categories").select("id, name, kind").eq("user_id", user.id).order("name"),
+    supabase.from("goals").select("name, target_amount, saved_amount, target_date").eq("user_id", user.id),
+    supabase
+      .from("darets")
+      .select("name, contribution, members, my_turn, start_month, last_paid_month, received")
+      .eq("user_id", user.id),
+    supabase.from("debts").select("person, direction, amount, paid, due_date").eq("user_id", user.id),
     supabase
       .from("transactions")
       .select("id, account_id, kind, amount, occurred_on, description, categories(name)")
@@ -123,6 +133,51 @@ export default async function DashboardPage() {
   const monthName = new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(
     new Date(`${month}-15T00:00:00Z`),
   );
+
+  // Reste à dépenser : argent réellement reçu ce mois − dépenses − ce qui est
+  // prévu (épargne des objectifs + cotisations de daret pas encore payées).
+  // Basé sur les revenus réels : adapté aux revenus irréguliers.
+  const sameCurrency = mainCurrency === defaultCurrency;
+  const goalSavings = sameCurrency
+    ? (goals ?? []).reduce((s, g) => s + (g.target_date ? (monthlyNeeded(g, today) ?? 0) : 0), 0)
+    : 0;
+  const daretDue = sameCurrency
+    ? (darets ?? []).reduce((s, d) => s + (daretStatus(d, today).mustPayThisMonth ? Number(d.contribution) : 0), 0)
+    : 0;
+  const planned = goalSavings + daretDue;
+  const leftToSpend = monthIncome - monthExpense - planned;
+  const daysLeft = daysLeftInMonth(today);
+  const money = (n: number) => formatMoney(n, mainCurrency, locale);
+
+  // Rappels doux (désactivables dans les paramètres), 4 au maximum.
+  const prefs = (settings?.preferences ?? {}) as { reminders?: boolean };
+  const reminders: string[] = [];
+  if (prefs.reminders !== false) {
+    const lastEntry = transactions?.[0]?.occurred_on;
+    if (!lastEntry) reminders.push(t.plan.noEntryEver);
+    else if (daysBetween(lastEntry, today) >= 3) reminders.push(fmt(t.plan.noEntry, { days: daysBetween(lastEntry, today) }));
+    for (const d of darets ?? []) {
+      const s = daretStatus(d, today);
+      if (s.myTurnNow) reminders.push(fmt(t.plan.daretTurn, { name: d.name }));
+      else if (s.mustPayThisMonth) reminders.push(fmt(t.plan.daretDue, { name: d.name, amount: formatMoney(d.contribution, defaultCurrency, locale) }));
+    }
+    for (const g of goals ?? []) {
+      const missing = Number(g.target_amount) - Number(g.saved_amount);
+      if (!g.target_date || missing <= 0 || g.target_date < today) continue;
+      const days = daysBetween(today, g.target_date);
+      if (days <= 60) reminders.push(fmt(t.plan.goalSoon, { days, name: g.name, amount: formatMoney(missing, defaultCurrency, locale) }));
+    }
+    const shortDate = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", timeZone: "UTC" });
+    for (const d of debts ?? []) {
+      const rest = debtRemaining(d);
+      if (!rest || !d.due_date) continue;
+      const days = daysBetween(today, d.due_date);
+      const vars = { person: d.person, amount: formatMoney(rest, defaultCurrency, locale), date: shortDate.format(new Date(`${d.due_date}T00:00:00Z`)) };
+      if (d.direction === "i_owe" && days < 0) reminders.push(fmt(t.plan.debtOverdue, vars));
+      else if (d.direction === "i_owe" && days <= 7) reminders.push(fmt(t.plan.debtDue, vars));
+      else if (d.direction === "owed_to_me" && days <= 7) reminders.push(fmt(t.plan.owedDue, vars));
+    }
+  }
 
   // Transactions regroupées par jour.
   const dayFormat = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -229,59 +284,40 @@ export default async function DashboardPage() {
           </details>
         </section>
 
-        <section className="card">
-          <div className="card-head">
-            <h2><span className="chip-icon income"><IconPlus /></span>{t.dashboard.newTransaction}</h2>
-          </div>
-          {accounts?.length ? (
-            <ActionForm action={createTransaction}>
-              <div className="segmented" role="radiogroup" aria-label={t.dashboard.type}>
-                <input type="radio" id="kind-expense" name="kind" value="expense" defaultChecked />
-                <label htmlFor="kind-expense" className="seg-expense"><IconArrowUp /> {t.dashboard.expense}</label>
-                <input type="radio" id="kind-income" name="kind" value="income" />
-                <label htmlFor="kind-income" className="seg-income"><IconArrowDown /> {t.dashboard.income}</label>
-              </div>
-              <div className="row-2">
-                <label>
-                  {t.dashboard.amount}
-                  <input name="amount" type="number" step="0.01" min="0.01" required inputMode="decimal" placeholder="0,00" />
-                </label>
-                <label>{t.dashboard.date}<input name="occurred_on" type="date" defaultValue={today} required /></label>
-              </div>
-              <div className="row-2">
-                <label>
-                  {t.dashboard.account}
-                  <select name="account_id" required>
-                    {accounts.map((a) => (
-                      <option key={a.id} value={a.id}>{a.name} ({a.currency})</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {t.dashboard.category}
-                  <select name="category_id" defaultValue="">
-                    <option value="">—</option>
-                    {categories?.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {categoryName(t, c.name)} ({c.kind === "income" ? t.dashboard.incomeLower : t.dashboard.expenseLower})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <label>
-                {t.dashboard.description}
-                <input name="description" maxLength={200} placeholder={t.dashboard.descriptionPlaceholder} />
-              </label>
-              <button type="submit">{t.common.save}</button>
-            </ActionForm>
-          ) : (
-            <div className="empty">
-              <span className="chip-icon income"><IconPlus /></span>
-              <p>{t.dashboard.createAccountFirst}</p>
-            </div>
+        <div className="stack-col">
+          <section className="card left-card">
+            <p className="field-label">{t.plan.leftToSpend}</p>
+            {monthIncome > 0 ? (
+              <>
+                <p className={`left-amount ${leftToSpend < 0 ? "neg" : ""}`}>{money(Math.max(0, leftToSpend))}</p>
+                {leftToSpend >= 0 ? (
+                  <p className="muted" style={{ margin: 0 }}>
+                    {fmt(t.plan.perDay, { amount: money(leftToSpend / daysLeft), days: daysLeft })}
+                  </p>
+                ) : (
+                  <p className="notice soft" style={{ marginTop: 6 }}>{fmt(t.plan.overspent, { amount: money(-leftToSpend) })}</p>
+                )}
+                <p className="muted small" style={{ margin: "10px 0 0" }}>
+                  {fmt(t.plan.breakdown, { income: money(monthIncome), expense: money(monthExpense), planned: money(planned) })}
+                </p>
+              </>
+            ) : (
+              <p className="muted" style={{ margin: "6px 0 0" }}>{t.plan.noIncomeYet}</p>
+            )}
+            <Link href="/add" className="btn btn-block" style={{ marginTop: 14 }}>
+              <IconPlus /> {t.nav.add}
+            </Link>
+          </section>
+
+          {reminders.length > 0 && (
+            <section className="card reminders">
+              <h2><span className="chip-icon gold"><IconBell /></span>{t.plan.remindersTitle}</h2>
+              <ul>
+                {reminders.slice(0, 4).map((r) => <li key={r} dir="auto">{r}</li>)}
+              </ul>
+            </section>
           )}
-        </section>
+        </div>
       </div>
 
       <section className="card" style={{ marginTop: 20 }}>

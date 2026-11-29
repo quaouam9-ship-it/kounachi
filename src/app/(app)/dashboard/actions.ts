@@ -42,48 +42,6 @@ export async function createAccount(_prev: ActionState, formData: FormData): Pro
   return { notice: e.accountCreated };
 }
 
-const transactionSchema = (e: Dict["errors"]) =>
-  z.object({
-    account_id: z.uuid(e.accountOrCategoryNotFound),
-    category_id: z.uuid(e.accountOrCategoryNotFound).optional(),
-    kind: z.enum(["income", "expense"]),
-    amount: z.coerce
-      .number(e.invalidAmount)
-      .finite(e.invalidAmount)
-      .positive(e.amountPositive)
-      .max(1e11, e.amountTooBig),
-    occurred_on: z.iso.date(e.invalidDate),
-    description: z.string().trim().max(200, e.descriptionTooLong).default(""),
-  });
-
-export async function createTransaction(
-  _prev: ActionState,
-  formData: FormData,
-): Promise<ActionState> {
-  const { supabase, user } = await requireUser();
-  const { errors: e } = await getDict();
-  const parsed = transactionSchema(e).safeParse({
-    account_id: formData.get("account_id"),
-    category_id: formData.get("category_id") || undefined,
-    kind: formData.get("kind"),
-    amount: formData.get("amount"),
-    occurred_on: formData.get("occurred_on"),
-    description: formData.get("description") ?? "",
-  });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
-
-  // Si account_id/category_id appartiennent à quelqu'un d'autre, la clé
-  // étrangère composite (id, user_id) fait échouer l'insertion.
-  const { error } = await supabase
-    .from("transactions")
-    .insert({ ...parsed.data, user_id: user.id });
-  if (error) {
-    return { error: error.code === "23503" ? e.accountOrCategoryNotFound : e.transactionFailed };
-  }
-  revalidatePath("/dashboard");
-  return { notice: e.transactionSaved };
-}
-
 export async function deleteTransaction(
   _prev: ActionState,
   formData: FormData,

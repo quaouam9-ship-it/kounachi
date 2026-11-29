@@ -32,11 +32,18 @@ export async function updatePreferences(
   });
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const data = parsed.data;
+  // Les préférences libres (jsonb) sont fusionnées : on ne touche qu'aux clés connues.
+  const { data: current } = await supabase
+    .from("user_settings")
+    .select("preferences")
+    .eq("user_id", user.id)
+    .single();
+  const preferences = { ...((current?.preferences as object) ?? {}), reminders: formData.get("reminders") === "on" };
   const [p, s] = await Promise.all([
     supabase.from("profiles").update({ display_name: data.display_name }).eq("user_id", user.id),
     supabase
       .from("user_settings")
-      .update({ currency: data.currency, ai_enabled: data.ai_enabled })
+      .update({ currency: data.currency, ai_enabled: data.ai_enabled, preferences })
       .eq("user_id", user.id),
   ]);
   if (p.error || s.error) return { error: e.saveFailed };

@@ -23,7 +23,7 @@ export default async function SettingsPage({
   const params = await searchParams;
   const [{ data: profile }, { data: settings }, { data: factors }, lang, t] = await Promise.all([
     supabase.from("profiles").select("display_name").eq("user_id", user.id).single(),
-    supabase.from("user_settings").select("currency, ai_enabled").eq("user_id", user.id).single(),
+    supabase.from("user_settings").select("currency, ai_enabled, preferences").eq("user_id", user.id).single(),
     supabase.auth.mfa.listFactors(),
     getLang(),
     getDict(),
@@ -73,6 +73,14 @@ export default async function SettingsPage({
             <label className="check-row">
               <input type="checkbox" name="ai_enabled" defaultChecked={settings?.ai_enabled ?? true} />
               {t.settings.enableAi}
+            </label>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                name="reminders"
+                defaultChecked={(settings?.preferences as { reminders?: boolean } | null)?.reminders !== false}
+              />
+              {t.settings.reminders}
             </label>
             <button type="submit">{t.common.save}</button>
           </ActionForm>

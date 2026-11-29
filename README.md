@@ -37,6 +37,18 @@ Fichiers clés :
 - L'assistant connaît le contexte marocain (Aïd, rentrée, zakat, daret) et répond en
   français, en darija ou en arabe selon la langue de la question.
 
+## Fonctionnalités clés (issues de la recherche utilisateurs, voir `docs/recherche-besoins.md`)
+
+- **Saisie rapide** (`/add`, bouton « + » partout) : montant, catégorie la plus utilisée en un geste.
+- **Reste à dépenser** sur l'accueil, calculé sur l'argent réellement reçu (revenus irréguliers).
+- **Objectifs saisonniers** (`/goals`) : Aïd al-Adha, Ramadan (dates hégiriennes), rentrée, été ;
+  montant à mettre de côté chaque mois.
+- **Carnet** (`/carnet`) : suivi de daret (tour, cotisation, cagnotte) et dettes / crédits.
+- **Rappels doux** sur l'accueil, désactivables dans les paramètres.
+- **Hors connexion** : `/offline` (page publique sans donnée privée, mise en cache par
+  `public/sw.js`). Les saisies restent sur l'appareil puis sont validées une fois connecté ;
+  elles sont effacées à la déconnexion. Aucune page privée n'est mise en cache.
+
 ## Mise en route
 
 1. Copier `.env.example` en `.env.local` et remplir les clés.

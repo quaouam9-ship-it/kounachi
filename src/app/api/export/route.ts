@@ -11,6 +11,8 @@ const TABLES = [
   "transactions",
   "budgets",
   "goals",
+  "darets",
+  "debts",
   "ai_conversations",
   "ai_messages",
   "ai_requests",
