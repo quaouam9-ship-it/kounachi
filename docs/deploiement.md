@@ -9,6 +9,15 @@ uniquement dans les tableaux de bord Supabase et Vercel.
 
 ### 1.1 Migrations (dans l'ordre)
 
+**Méthode la plus simple (sans terminal ni jeton)** : ouvrir
+[`supabase/deploy/production_setup.sql`](../supabase/deploy/production_setup.sql)
+(généré par `node scripts/build-prod-sql.mjs`), tout copier, puis dans Supabase →
+**SQL Editor** → *New query* → coller → **Run**. Les 13 migrations s'appliquent en
+une seule transaction (tout ou rien) et sont enregistrées pour la CLI ; le script
+refuse de s'exécuter une deuxième fois. Testé sur une base neuve : audit tout OK.
+
+**Méthode CLI** (équivalente) :
+
 ```powershell
 npx supabase login
 npx supabase link --project-ref <ref-du-projet-prod>
