@@ -44,7 +44,9 @@ anon_functions as (
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'EXECUTE')
      and p.prokind = 'f'
-     and p.prorettype <> 'trigger'::regtype  -- un déclencheur ne s'appelle jamais directement
+     -- Déclencheurs (y compris event triggers, ex. rls_auto_enable de Supabase) :
+     -- PostgreSQL interdit de les appeler directement.
+     and p.prorettype not in ('trigger'::regtype, 'event_trigger'::regtype)
      and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')  -- hors extensions
 ),
 checks(ordre, controle, etat, detail) as (
@@ -106,10 +108,14 @@ checks(ordre, controle, etat, detail) as (
               then 'ÉCHEC' else 'OK' end,
          'SELECT refusé à authenticated sur bank_sync_settings.webhook_token_hash'
   union all
-  select 10, 'Fonctions SECURITY DEFINER : search_path vide',
-         case when exists (select 1 from definer_functions where config not like '%search_path=""%') then 'ÉCHEC' else 'OK' end,
-         coalesce('à corriger : ' || (select string_agg(fn, ', ') from definer_functions where config not like '%search_path=""%'),
-                  (select count(*) from definer_functions)::text || ' fonctions, toutes avec search_path=""')
+  -- search_path="" (nos fonctions) ou search_path=pg_catalog (fonctions de Supabase,
+  -- ex. rls_auto_enable) : dans les deux cas, aucun schéma modifiable n'est cherché.
+  select 10, 'Fonctions SECURITY DEFINER : search_path verrouillé',
+         case when exists (select 1 from definer_functions
+                where config not like '%search_path=""%' and config not like '%search_path=pg_catalog%') then 'ÉCHEC' else 'OK' end,
+         coalesce('à corriger : ' || (select string_agg(fn, ', ') from definer_functions
+                where config not like '%search_path=""%' and config not like '%search_path=pg_catalog%'),
+                  (select count(*) from definer_functions)::text || ' fonctions, toutes avec search_path vide ou pg_catalog')
   union all
   select 11, 'Fonctions exécutables par anon (attendu : réception SMS uniquement)',
          case when exists (select 1 from anon_functions
