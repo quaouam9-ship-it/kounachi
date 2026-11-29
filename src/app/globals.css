@@ -711,6 +711,8 @@ html[dir="rtl"] .account-info strong, html[dir="rtl"] .tx-main strong { text-ali
 .progress { height: 8px; border-radius: 99px; background: var(--k-line); overflow: hidden; }
 .progress i { display: block; height: 100%; max-width: 100%; margin-inline-start: 0; border-radius: inherit; background: var(--k-mark-sage); }
 .progress.terra i { background: var(--k-mark-terra); }
+/* Daret : terre cuite foncée #A9573A (clair) / #E39570 (sombre). */
+.progress.clay i { background: var(--k-clay-text); }
 .progress.amber i { background: var(--k-mark-amber); }
 .progress.blue i { background: var(--k-mark-blue); }
 .goal-facts { display: grid; gap: 4px; margin-top: 12px; font-size: 14px; color: var(--muted); }
@@ -737,9 +739,14 @@ html[dir="rtl"] .account-info strong, html[dir="rtl"] .tx-main strong { text-ali
    lecture (le tour 1 à droite en arabe). */
 .daret-track { display: flex; gap: 4px; }
 .daret-track i { flex: 1; height: 8px; border-radius: 99px; background: var(--k-line); }
-.daret-track i.done { background: var(--k-mark-sage); }
-.daret-track i.now { background: var(--primary); }
-.daret-track i.mine { background: var(--k-mark-terra); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--k-mark-terra); }
+/* Lot F : état de MA cotisation sur chaque tour, tour en cours souligné,
+   mon tour (cagnotte) cerclé de terre cuite, tour clôturé estompé. */
+.daret-track i.paid { background: var(--k-mark-sage); }
+.daret-track i.partial { background: var(--k-mark-amber); }
+.daret-track i.now { outline: 2px solid var(--primary); outline-offset: 2px; }
+.daret-track i.mine { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--k-clay-text); }
+.daret-track i.mine.received { background: var(--k-clay-text); }
+.daret-track i.closed { opacity: .45; }
 .debt-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
 .debt-total { padding: 12px 14px; border-radius: 14px; display: grid; gap: 2px; }
 .debt-total span { font-size: 13px; font-weight: 600; }
@@ -866,3 +873,16 @@ a.tx-main:hover strong { color: var(--primary); }
 }/* Les lignes (comptes, dettes, daret…) rétrécissent : un nom long se coupe par « … » au lieu d'élargir la page. */
 .item { grid-template-columns: minmax(0, 1fr); }
 .item > * { min-width: 0; }
+/* ------------------------------------------------------------------ */
+/* Daret : tours, verrouillages (lot F)                                */
+/* ------------------------------------------------------------------ */
+.daret-item .daret-track { padding-block: 4px; }
+.locked-action { display: grid; gap: 6px; justify-items: start; }
+.daret-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 12px; }
+.daret-actions > details.reveal { margin-top: 0; padding-top: 0; border-top: 0; }
+.daret-actions > details[open] { flex-basis: 100%; order: 2; }
+.daret-actions > .inline-actions { margin-inline-start: auto; order: 1; display: flex; flex-wrap: wrap; gap: 8px; }
+.daret-actions button.secondary { padding: 7px 12px; font-size: 13px; }
+.amount-field { font-variant-numeric: tabular-nums; }
+html[dir="rtl"] .amount-field { text-align: right; }
+.tx-main .badge.tx-link { display: inline-block; color: var(--k-ink); margin-top: 3px; padding: 1px 8px; font-size: 11px; font-weight: 600; max-width: 100%; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }

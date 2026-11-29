@@ -12,6 +12,9 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_CATEGORY_NAMES } from "../src/lib/categories";
+import { recordDaretPayment, removeDaret, setRoundClosed, updateDaret } from "../src/lib/daret";
+import { localDate } from "../src/lib/format";
+import { DICTS } from "../src/lib/i18n/dict";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -77,7 +80,7 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
   });
 
   const privateTables = [
-    "accounts", "categories", "transactions", "budgets", "goals", "darets", "debts",
+    "accounts", "categories", "transactions", "budgets", "goals", "darets", "daret_rounds", "debts",
     "ai_conversations", "ai_messages", "profiles", "user_settings",
   ];
 
@@ -345,6 +348,109 @@ describe.skipIf(!configured)("isolation stricte entre utilisateurs", () => {
     expect(link.error?.code).toBe("23503");
     const reopen = await mom.client.from("debts").update({ closed_at: null }).eq("id", debt!.id).select();
     expect(reopen.data).toEqual([]);
+  });
+
+  // -------------------------------------------------------------------------
+  // Lot F : daret ↔ opérations, via les mêmes fonctions que les Server Actions
+  // -------------------------------------------------------------------------
+  it("daret : cotisation partielle avec compte, solde sans compte, refus traduits sous le champ", async () => {
+    const fr = DICTS.fr;
+    const ar = DICTS.ar;
+    const today = localDate();
+    const { data: daret } = await me.client
+      .from("darets")
+      .insert({ user_id: me.id, name: "Voisines F", contribution: 100, members: 3, my_turn: 1, start_month: `${today.slice(0, 7)}-01` })
+      .select("id").single();
+    const { data: rounds } = await me.client
+      .from("daret_rounds").select("id, round_no, pot_due").eq("daret_id", daret!.id).order("round_no");
+    expect(rounds!.map((r) => r.round_no)).toEqual([1, 2, 3]);
+    const [r1, r2] = rounds!;
+    const roundOf = async (id: string) =>
+      (await me.client.from("daret_rounds").select("contribution_paid, contribution_status, pot_received, pot_status").eq("id", id).single()).data!;
+    const daretRow = async () =>
+      (await me.client.from("darets").select("last_paid_month, received").eq("id", daret!.id).single()).data!;
+
+    // 60 avec compte (chiffres arabes) : opération reliée, catégorie « Cotisation daret ».
+    const partial = await recordDaretPayment(me.client, me.id, "contribution", { round_id: r1.id, amount: "٦٠", account_id: myAccountId }, fr, today);
+    expect(partial).toEqual({ notice: fr.carnet.paymentSaved });
+    const { data: linked } = await me.client
+      .from("transactions").select("id, kind, amount, categories(key)").eq("daret_contribution_round_id", r1.id).single();
+    expect(linked!.kind).toBe("expense");
+    expect((linked!.categories as unknown as { key: string }).key).toBe("daret_contribution");
+    expect(await roundOf(r1.id)).toMatchObject({ contribution_paid: 60, contribution_status: "partial" });
+    expect((await daretRow()).last_paid_month).toBeNull();
+
+    // Dépassement : refusé par la base, message arabe sous le champ « amount ».
+    const over = await recordDaretPayment(me.client, me.id, "contribution", { round_id: r1.id, amount: "50", account_id: "" }, ar, today);
+    expect(over).toEqual({ error: ar.errors.daretContributionOverpaid, field: "amount" });
+
+    // Reste (40) sans compte : noté sur le tour, la daret suit.
+    const rest = await recordDaretPayment(me.client, me.id, "contribution", { round_id: r1.id, amount: "40" }, fr, today);
+    expect(rest).toEqual({ notice: fr.carnet.paidThisMonth });
+    expect(await roundOf(r1.id)).toMatchObject({ contribution_paid: 100, contribution_status: "paid" });
+    expect((await daretRow()).last_paid_month).toBe(`${today.slice(0, 7)}-01`);
+
+    // Cagnotte hors de mon tour, puis sur mon tour.
+    const wrongTurn = await recordDaretPayment(me.client, me.id, "pot", { round_id: r2.id, amount: "300", account_id: myAccountId }, fr, today);
+    expect(wrongTurn).toEqual({ error: fr.errors.daretPotNotMyTurn, field: "amount" });
+    const pot = await recordDaretPayment(me.client, me.id, "pot", { round_id: r1.id, amount: "300", account_id: myAccountId }, fr, today);
+    expect(pot).toEqual({ notice: fr.carnet.received });
+    expect(await roundOf(r1.id)).toMatchObject({ pot_received: 300, pot_status: "received" });
+    expect((await daretRow()).received).toBe(true);
+
+    // Conditions verrouillées dès qu'un paiement existe.
+    const terms = await updateDaret(me.client, me.id, { id: daret!.id, name: "Voisines F", contribution: "200" }, fr);
+    expect(terms).toEqual({ error: fr.errors.daretTermsLocked, field: "contribution" });
+    // Suppression refusée : des opérations y sont reliées (RESTRICT).
+    expect(await removeDaret(me.client, me.id, daret!.id, fr)).toEqual({ error: fr.errors.daretHasPayments });
+  });
+
+  it("daret : modifier ou supprimer une opération reliée depuis l'historique resynchronise le tour", async () => {
+    const today = localDate();
+    const { data: daret } = await me.client.from("darets").select("id").eq("name", "Voisines F").single();
+    const { data: r1 } = await me.client
+      .from("daret_rounds").select("id").eq("daret_id", daret!.id).eq("round_no", 1).single();
+    const { data: tx } = await me.client
+      .from("transactions").select("id").eq("daret_contribution_round_id", r1!.id).single();
+    const paid = async () =>
+      (await me.client.from("daret_rounds").select("contribution_paid").eq("id", r1!.id).single()).data!.contribution_paid;
+
+    // Lot B : modifier le montant (60 → 50) ; le tour suit (90 au lieu de 100).
+    await me.client.from("transactions").update({ amount: 50 }).eq("id", tx!.id);
+    expect(await paid()).toBe(90);
+    // Changer le sens d'une cotisation reliée est refusé.
+    const kind = await me.client.from("transactions").update({ kind: "income" }).eq("id", tx!.id);
+    expect(kind.error?.message).toContain("daret_kind_mismatch");
+    // Tour clôturé : plus de modification du montant ni de nouveau versement.
+    expect(await setRoundClosed(me.client, me.id, r1!.id, true, DICTS.fr)).toEqual({ notice: DICTS.fr.carnet.roundClosedNotice });
+    const closed = await me.client.from("transactions").update({ amount: 55 }).eq("id", tx!.id);
+    expect(closed.error?.message).toContain("daret_closed");
+    const pay = await recordDaretPayment(me.client, me.id, "contribution", { round_id: r1!.id, amount: "5", account_id: myAccountId }, DICTS.fr, today);
+    expect(pay.error).toBe(DICTS.fr.errors.daretClosed);
+    await setRoundClosed(me.client, me.id, r1!.id, false, DICTS.fr);
+    // Suppression depuis l'historique : le tour retombe à 40 (le paiement noté sans compte reste).
+    await me.client.from("transactions").delete().eq("id", tx!.id);
+    expect(await paid()).toBe(40);
+    const { data: d } = await me.client.from("darets").select("last_paid_month").eq("id", daret!.id).single();
+    expect(d!.last_paid_month).toBeNull();
+  });
+
+  it("daret : maman ne voit pas mes tours et ne peut ni y payer ni y relier une opération", async () => {
+    const { data: daret } = await me.client.from("darets").select("id").eq("name", "Voisines F").single();
+    const { data: r1 } = await me.client
+      .from("daret_rounds").select("id").eq("daret_id", daret!.id).eq("round_no", 1).single();
+    const { data: seen } = await mom.client.from("daret_rounds").select("id").eq("id", r1!.id);
+    expect(seen).toEqual([]);
+    const pay = await recordDaretPayment(mom.client, mom.id, "contribution", { round_id: r1!.id, amount: "10" }, DICTS.fr);
+    expect(pay).toEqual({ error: DICTS.fr.errors.daretRoundNotFound });
+    const { data: momAccount } = await mom.client
+      .from("accounts").insert({ user_id: mom.id, name: "Compte F" }).select("id").single();
+    const link = await mom.client.from("transactions").insert({
+      user_id: mom.id, account_id: momAccount!.id, kind: "expense", amount: 10, daret_contribution_round_id: r1!.id,
+    });
+    expect(link.error?.code).toBe("23503");
+    const tamper = await mom.client.from("daret_rounds").update({ contribution_paid: 0 }).eq("id", r1!.id).select();
+    expect(tamper.data).toEqual([]);
   });
 
   it("supprimer le compte de maman n'affecte pas mes données", async () => {

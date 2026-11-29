@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CURRENCIES } from "./format";
-import { cleanAmountInput } from "./digits";
+import { cleanAmountInput, toLatinDigits } from "./digits";
 import type { Dict } from "./i18n/dict";
 
 /** Validation d'une transaction (messages dans la langue de l'utilisateur). */
@@ -111,3 +111,42 @@ export const positiveAmount = (e: Dict["errors"]) =>
     cleanAmountInput,
     z.coerce.number(e.invalidAmount).finite(e.invalidAmount).positive(e.amountPositive).max(1e11, e.amountTooBig),
   );
+
+// ---------------------------------------------------------------------------
+// Daret (lot F) : versements sur un tour, modification des conditions
+// ---------------------------------------------------------------------------
+const optionalUuid = (message: string) =>
+  z.preprocess((v) => (v === "" || v == null ? undefined : v), z.uuid(message).optional());
+
+/** Cotisation ou cagnotte versée sur un tour ; sans compte = paiement noté à part. */
+export const daretPaySchema = (e: Dict["errors"]) =>
+  z.object({
+    round_id: z.uuid(e.daretRoundNotFound),
+    amount: positiveAmount(e),
+    account_id: optionalUuid(e.accountNotFound),
+  });
+
+/** Entier saisi (chiffres ٠–٩ acceptés) ; champ absent = non modifié (verrouillé). */
+const optionalInt = (message: string, min: number, max: number) =>
+  z.preprocess(
+    (v) => (v === "" || v == null ? undefined : typeof v === "string" ? toLatinDigits(v).trim() : v),
+    z.coerce.number(message).int(message).min(min, message).max(max, message).optional(),
+  );
+
+export const daretEditSchema = (e: Dict["errors"], c: { daretInvalid: string; turnTooHigh: string }) =>
+  z
+    .object({
+      id: z.uuid(c.daretInvalid),
+      name: z.string().trim().min(1, c.daretInvalid).max(80, e.nameTooLong),
+      contribution: z.preprocess((v) => (v === "" || v == null ? undefined : v), positiveAmount(e).optional()),
+      members: optionalInt(c.daretInvalid, 2, 100),
+      my_turn: optionalInt(c.turnTooHigh, 1, 100),
+      start_month: z.preprocess(
+        (v) => (v === "" || v == null ? undefined : v),
+        z.string().regex(/^\d{4}-\d{2}$/, c.daretInvalid).optional(),
+      ),
+    })
+    .refine((d) => d.members == null || d.my_turn == null || d.my_turn <= d.members, {
+      message: c.turnTooHigh,
+      path: ["my_turn"],
+    });

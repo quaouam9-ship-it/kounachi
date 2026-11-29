@@ -12,6 +12,7 @@ const TABLES = [
   "budgets",
   "goals",
   "darets",
+  "daret_rounds",
   "debts",
   "ai_conversations",
   "ai_messages",

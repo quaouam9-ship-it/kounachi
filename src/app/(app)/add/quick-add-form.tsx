@@ -27,6 +27,7 @@ export type Editing = {
   category_id: string | null;
   account_id: string;
   debtPerson?: string | null;
+  daretLink?: { role: "contribution" | "pot"; name: string; round: number } | null;
 };
 
 export function QuickAddForm({
@@ -137,6 +138,11 @@ export function QuickAddForm({
   return (
     <section className="card quick-add">
       <h1 className="quick-title">{editing ? t.quickAdd.editTitle : t.quickAdd.title}</h1>
+      {editing?.daretLink && (
+        <p className="notice soft" role="note" style={{ marginBottom: 14 }} dir="auto">
+          {fmt(editing.daretLink.role === "pot" ? t.quickAdd.daretPotLinked : t.quickAdd.daretContributionLinked, editing.daretLink)}
+        </p>
+      )}
       {editing?.debtPerson && (
         <p className="notice" style={{ marginBottom: 14 }} dir="auto">
           {fmt(t.quickAdd.debtLinked, { person: editing.debtPerson })}
@@ -312,9 +318,11 @@ export function QuickAddForm({
           <input type="hidden" name="id" value={editing.id} />
           <ConfirmButton
             className="link-btn danger-link"
-            message={fmt(t.confirm.transaction, {
+            message={fmt(editing.daretLink ? t.confirm.transactionDaret : t.confirm.transaction, {
               name: editing.description || (editing.kind === "income" ? t.dashboard.income : t.dashboard.expense),
               amount: `${editing.amount} ${accounts.find((a) => a.id === editing.account_id)?.currency ?? ""}`.trim(),
+              daret: editing.daretLink?.name ?? "",
+              round: editing.daretLink?.round ?? "",
             })}
           >
             {t.common.delete}

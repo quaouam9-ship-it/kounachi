@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-form";
 import { requireUser } from "@/lib/auth";
-import { transactionErrorMessage } from "@/lib/db-errors";
+import { transactionErrorField, transactionErrorMessage } from "@/lib/db-errors";
 import { getDict } from "@/lib/i18n/server";
 import { transactionSchema } from "@/lib/schemas";
 import { invalid } from "@/lib/form-errors";
@@ -45,11 +45,11 @@ export async function addTransaction(_prev: AddState, formData: FormData): Promi
       .eq("id", id.data)
       .eq("user_id", user.id)
       .select("id");
-    if (error) return { error: transactionErrorMessage(error, e) };
+    if (error) return { error: transactionErrorMessage(error, e), field: transactionErrorField(error, e) };
     if (!data?.length) return { error: e.transactionNotFound };
   } else {
     const { error } = await supabase.from("transactions").insert({ ...values, user_id: user.id });
-    if (error) return { error: transactionErrorMessage(error, e) };
+    if (error) return { error: transactionErrorMessage(error, e), field: transactionErrorField(error, e) };
   }
 
   revalidatePath("/dashboard");

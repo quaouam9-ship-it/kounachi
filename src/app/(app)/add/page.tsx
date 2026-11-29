@@ -24,7 +24,11 @@ export default async function AddPage({
     const { data: tx } = id.success
       ? await supabase
           .from("transactions")
-          .select("id, kind, amount, occurred_on, description, category_id, account_id, debts(person)")
+          .select(
+            `id, kind, amount, occurred_on, description, category_id, account_id, debts(person),
+             contribution:daret_rounds!transactions_daret_contribution_fk(round_no, darets(name)),
+             pot:daret_rounds!transactions_daret_pot_fk(round_no, darets(name))`,
+          )
           .eq("id", id.data)
           .eq("user_id", user.id)
           .maybeSingle()
@@ -47,6 +51,8 @@ export default async function AddPage({
       account_id: tx.account_id,
       // Remboursement relié à une dette : le reste dû suit automatiquement (base de données).
       debtPerson: (tx.debts as unknown as { person: string } | null)?.person ?? null,
+      // Cotisation ou cagnotte de daret reliée (lot F) : le tour suit automatiquement.
+      daretLink: daretLinkOf(tx),
     };
   }
 
@@ -103,4 +109,14 @@ export default async function AddPage({
       editing={editing}
     />
   );
+}
+
+type DaretLinkRow = { round_no: number; darets: { name: string } | null } | null;
+
+function daretLinkOf(tx: { contribution?: unknown; pot?: unknown }) {
+  const contribution = tx.contribution as DaretLinkRow;
+  const pot = tx.pot as DaretLinkRow;
+  const row = contribution ?? pot;
+  if (!row) return null;
+  return { role: pot ? ("pot" as const) : ("contribution" as const), name: row.darets?.name ?? "", round: row.round_no };
 }

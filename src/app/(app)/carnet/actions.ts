@@ -9,7 +9,8 @@ import { debtErrorMessage, transactionErrorMessage } from "@/lib/db-errors";
 import { localDate } from "@/lib/format";
 import { fmt } from "@/lib/i18n/dict";
 import { getDict } from "@/lib/i18n/server";
-import { daretStatus, debtRemaining, monthStart } from "@/lib/planning";
+import { debtRemaining } from "@/lib/planning";
+import { recordDaretPayment, removeDaret, setDaretClosed, setRoundClosed, updateDaret } from "@/lib/daret";
 import { debtEditSchema, debtRepaySchema, positiveAmount } from "@/lib/schemas";
 import { invalid } from "@/lib/form-errors";
 
@@ -20,8 +21,6 @@ function refresh() {
   revalidatePath("/carnet");
   revalidatePath("/dashboard");
 }
-
-const optionalAccount = z.preprocess((v) => (v === "" || v == null ? undefined : v), z.uuid().optional());
 
 /** Catégorie par défaut retrouvée par sa CLÉ (fiable même si la personne l'a renommée). */
 async function categoryId(supabase: SupabaseClient, userId: string, key: string, kind: "income" | "expense") {
@@ -86,76 +85,62 @@ export async function createDaret(_prev: ActionState, formData: FormData): Promi
   return { notice: c.saved };
 }
 
-async function loadDaret(supabase: SupabaseClient, userId: string, id: unknown) {
-  const parsed = z.uuid().safeParse(id);
-  if (!parsed.success) return null;
-  const { data } = await supabase
-    .from("darets")
-    .select("id, name, contribution, members, my_turn, start_month, last_paid_month, received")
-    .eq("id", parsed.data)
-    .eq("user_id", userId)
-    .maybeSingle();
-  return data;
-}
-
+/** Cotisation (totale ou partielle) sur un tour, avec ou sans opération reliée. */
 export async function payDaret(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, user } = await requireUser();
   const t = await getDict();
-  const daret = await loadDaret(supabase, user.id, formData.get("id"));
-  const account = optionalAccount.safeParse(formData.get("account_id"));
-  if (!daret || !account.success) return { error: t.carnet.notFound };
-  if (daretStatus(daret, localDate()).paidThisMonth) return { notice: t.carnet.paidThisMonth };
-
-  if (account.data) {
-    const { error } = await recordTransaction(supabase, user.id, {
-      account_id: account.data,
-      kind: "expense",
-      amount: Number(daret.contribution),
-      description: fmt(t.carnet.txContribution, { name: daret.name }),
-      categoryKey: "daret_contribution",
-    });
-    if (error) return { error: transactionErrorMessage(error, t.errors) };
-  }
-  const { error } = await supabase
-    .from("darets")
-    .update({ last_paid_month: monthStart(localDate()) })
-    .eq("id", daret.id)
-    .eq("user_id", user.id);
-  if (error) return { error: t.errors.saveFailed };
-  refresh();
-  return { notice: t.carnet.paidThisMonth };
+  const result = await recordDaretPayment(supabase, user.id, "contribution", {
+    round_id: formData.get("round_id"),
+    amount: formData.get("amount"),
+    account_id: formData.get("account_id"),
+  }, t);
+  if (!result.error) refresh();
+  return result;
 }
 
+/** Cagnotte (totale ou partielle) reçue sur MON tour. */
 export async function receiveDaret(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, user } = await requireUser();
   const t = await getDict();
-  const daret = await loadDaret(supabase, user.id, formData.get("id"));
-  const account = optionalAccount.safeParse(formData.get("account_id"));
-  if (!daret || !account.success) return { error: t.carnet.notFound };
-  if (daret.received) return { notice: t.carnet.received };
-
-  if (account.data) {
-    const { error } = await recordTransaction(supabase, user.id, {
-      account_id: account.data,
-      kind: "income",
-      amount: Number(daret.contribution) * daret.members,
-      description: fmt(t.carnet.txPot, { name: daret.name }),
-      categoryKey: "daret_received",
-    });
-    if (error) return { error: transactionErrorMessage(error, t.errors) };
-  }
-  const { error } = await supabase.from("darets").update({ received: true }).eq("id", daret.id).eq("user_id", user.id);
-  if (error) return { error: t.errors.saveFailed };
-  refresh();
-  return { notice: t.carnet.received };
+  const result = await recordDaretPayment(supabase, user.id, "pot", {
+    round_id: formData.get("round_id"),
+    amount: formData.get("amount"),
+    account_id: formData.get("account_id"),
+  }, t);
+  if (!result.error) refresh();
+  return result;
 }
 
-export async function deleteDaret(formData: FormData) {
+export async function toggleRoundClosed(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const { supabase, user } = await requireUser();
-  const id = z.uuid().safeParse(formData.get("id"));
-  if (!id.success) return;
-  await supabase.from("darets").delete().eq("id", id.data).eq("user_id", user.id);
-  refresh();
+  const t = await getDict();
+  const result = await setRoundClosed(supabase, user.id, formData.get("round_id"), formData.get("closed") === "true", t);
+  if (!result.error) refresh();
+  return result;
+}
+
+export async function toggleDaretClosed(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, user } = await requireUser();
+  const t = await getDict();
+  const result = await setDaretClosed(supabase, user.id, formData.get("id"), formData.get("closed") === "true", t);
+  if (!result.error) refresh();
+  return result;
+}
+
+export async function editDaret(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, user } = await requireUser();
+  const t = await getDict();
+  const result = await updateDaret(supabase, user.id, Object.fromEntries(formData), t);
+  if (!result.error) refresh();
+  return result;
+}
+
+export async function deleteDaret(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const { supabase, user } = await requireUser();
+  const t = await getDict();
+  const result = await removeDaret(supabase, user.id, formData.get("id"), t);
+  if (!result.error) refresh();
+  return result;
 }
 
 // ---------------------------------------------------------------------------

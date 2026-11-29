@@ -61,7 +61,11 @@ export default async function DashboardPage() {
     supabase.from("debts").select("person, direction, amount, paid, due_date").eq("user_id", user.id).is("closed_at", null),
     supabase
       .from("transactions")
-      .select("id, account_id, kind, amount, occurred_on, description, categories(name, key)")
+      .select(
+        `id, account_id, kind, amount, occurred_on, description, categories(name, key),
+         contribution:daret_rounds!transactions_daret_contribution_fk(round_no, darets(name)),
+         pot:daret_rounds!transactions_daret_pot_fk(round_no, darets(name))`,
+      )
       .eq("user_id", user.id)
       .order("occurred_on", { ascending: false })
       .order("created_at", { ascending: false })
@@ -297,6 +301,11 @@ export default async function DashboardPage() {
                       : t.dashboard.archivedAccount;
                     const title = tx.description || cat || (tx.kind === "income" ? t.dashboard.income : t.dashboard.expense);
                     const [bg, fg] = toneFor(rawCat ?? title);
+                    // Opération reliée à une cotisation ou à une cagnotte de daret (lot F).
+                    const daretLink = daretLinkOf(tx);
+                    const daretLabel = daretLink
+                      ? fmt(daretLink.role === "pot" ? t.carnet.linkedPot : t.carnet.linkedContribution, daretLink)
+                      : null;
                     return (
                       <li className="tx" key={tx.id}>
                         <span className="tx-avatar" style={{ background: bg, color: fg }} aria-hidden="true">
@@ -309,6 +318,7 @@ export default async function DashboardPage() {
                         >
                           <strong dir="auto">{title}</strong>
                           <span>{[cat, accountLabel].filter(Boolean).join(" · ")}</span>
+                          {daretLabel && <span className="badge tx-link" dir="auto">{daretLabel}</span>}
                         </Link>
                         <span className={`tx-amount ${tx.kind}`}>
                           <Money value={tx.amount} currency={account?.currency ?? defaultCurrency} locale={locale} sign={tx.kind === "income" ? "+" : "−"} />
@@ -318,10 +328,17 @@ export default async function DashboardPage() {
                           <ConfirmButton
                             className="tx-del"
                             label={t.common.delete}
-                            message={fmt(t.confirm.transaction, {
-                              name: title,
-                              amount: formatMoney(tx.amount, account?.currency ?? defaultCurrency, locale),
-                            })}
+                            message={daretLink
+                              ? fmt(t.confirm.transactionDaret, {
+                                  name: title,
+                                  amount: formatMoney(tx.amount, account?.currency ?? defaultCurrency, locale),
+                                  daret: daretLink.name,
+                                  round: daretLink.round,
+                                })
+                              : fmt(t.confirm.transaction, {
+                                  name: title,
+                                  amount: formatMoney(tx.amount, account?.currency ?? defaultCurrency, locale),
+                                })}
                           >
                             <IconX />
                           </ConfirmButton>
@@ -343,4 +360,14 @@ export default async function DashboardPage() {
       </section>
     </>
   );
+}
+type DaretLinkRow = { round_no: number; darets: { name: string } | null } | null;
+
+/** Lien daret d'une opération : rôle (cotisation / cagnotte), nom de la daret, numéro du tour. */
+function daretLinkOf(tx: { contribution?: unknown; pot?: unknown }) {
+  const contribution = tx.contribution as DaretLinkRow;
+  const pot = tx.pot as DaretLinkRow;
+  const row = contribution ?? pot;
+  if (!row) return null;
+  return { role: pot ? ("pot" as const) : ("contribution" as const), name: row.darets?.name ?? "", round: row.round_no };
 }

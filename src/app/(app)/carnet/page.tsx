@@ -1,20 +1,16 @@
 import { ActionForm, FieldError } from "@/components/action-form";
-import { ConfirmButton } from "@/components/confirm-button";
 import { Money } from "@/components/money";
-import { IconArrowDown, IconArrowUp, IconCircleUsers, IconNotebook, IconPlus, IconTrash } from "@/components/icons";
+import { IconCircleUsers, IconNotebook, IconPlus } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 import { DEFAULT_CURRENCY, formatMoney, localDate } from "@/lib/format";
 import { fmt, intlLocale } from "@/lib/i18n/dict";
 import { getDict, getLang } from "@/lib/i18n/server";
-import { daretStatus, debtRemaining } from "@/lib/planning";
+import { ROUND_COLUMNS, type DaretRound } from "@/lib/daret";
+import { debtRemaining } from "@/lib/planning";
+import { AmountInput } from "@/components/amount-input";
+import { DaretItem, type Daret } from "./daret-item";
 import { DebtItem, type Debt } from "./debt-item";
-import {
-  createDaret,
-  createDebt,
-  deleteDaret,
-  payDaret,
-  receiveDaret,
-} from "./actions";
+import { createDaret, createDebt } from "./actions";
 
 export default async function CarnetPage() {
   const { supabase, user } = await requireUser();
@@ -26,7 +22,7 @@ export default async function CarnetPage() {
   const [{ data: darets }, { data: debts }, { data: accounts }, { data: settings }] = await Promise.all([
     supabase
       .from("darets")
-      .select("id, name, contribution, members, my_turn, start_month, last_paid_month, received")
+      .select("id, name, contribution, members, my_turn, start_month, last_paid_month, received, closed_at")
       .eq("user_id", user.id)
       .order("created_at"),
     supabase
@@ -37,6 +33,17 @@ export default async function CarnetPage() {
     supabase.from("accounts").select("id, name, currency").eq("user_id", user.id).eq("archived", false).order("created_at"),
     supabase.from("user_settings").select("currency").eq("user_id", user.id).single(),
   ]);
+  // Tours de chaque daret (lot F) : cotisations et cagnotte tenues par la base.
+  const { data: rounds } = await supabase
+    .from("daret_rounds")
+    .select(ROUND_COLUMNS)
+    .eq("user_id", user.id)
+    .order("round_no");
+  const roundsByDaret = new Map<string, DaretRound[]>();
+  for (const r of (rounds ?? []) as DaretRound[]) {
+    roundsByDaret.set(r.daret_id, [...(roundsByDaret.get(r.daret_id) ?? []), r]);
+  }
+
   // Remboursements reliés à chaque dette (une dette qui en a ne peut pas être supprimée).
   const { data: repayments } = await supabase
     .from("transactions")
@@ -82,73 +89,20 @@ export default async function CarnetPage() {
         </div>
         {darets?.length ? (
           <div className="item-list">
-            {darets.map((d) => {
-              const s = daretStatus(d, today);
-              const status = s.finished
-                ? c.finished
-                : s.notStarted
-                  ? fmt(c.notStarted, { month: formatMonth(d.start_month) })
-                  : fmt(c.round, { current: s.round, total: d.members });
-              return (
-                <article className="item" key={d.id}>
-                  <div className="item-head">
-                    <div>
-                      <strong dir="auto">{d.name}</strong>
-                      <span className="muted">
-                        <Money value={d.contribution} currency={currency} locale={locale} /> × {d.members} · {fmt(c.pot, { amount: money(s.pot) })}
-                      </span>
-                    </div>
-                    <form action={deleteDaret}>
-                      <input type="hidden" name="id" value={d.id} />
-                      <ConfirmButton className="icon-btn" label={c.deleteItem} message={fmt(t.confirm.daret, { name: d.name })}>
-                        <IconTrash />
-                      </ConfirmButton>
-                    </form>
-                  </div>
-                  <div className="daret-track" aria-hidden="true">
-                    {Array.from({ length: d.members }, (_, i) => (
-                      <i
-                        key={i}
-                        className={[
-                          i + 1 < s.round ? "done" : "",
-                          i + 1 === s.round ? "now" : "",
-                          i + 1 === d.my_turn ? "mine" : "",
-                        ].join(" ")}
-                      />
-                    ))}
-                  </div>
-                  <div className="item-tags">
-                    <span className="badge">{status}</span>
-                    {d.received ? (
-                      <span className="badge ok">{c.received}</span>
-                    ) : s.myTurnNow ? (
-                      <span className="badge feast">{c.myTurnNow}</span>
-                    ) : (
-                      <span className="badge">{fmt(c.myTurnOn, { month: formatMonth(s.payoutMonth) })}</span>
-                    )}
-                    {s.paidThisMonth && <span className="badge ok">{c.paidThisMonth}</span>}
-                  </div>
-                  {(s.mustPayThisMonth || (s.myTurnNow && !d.received)) && (
-                    <div className="item-actions">
-                      {s.mustPayThisMonth && (
-                        <ActionForm action={payDaret} className="inline-form">
-                          <input type="hidden" name="id" value={d.id} />
-                          {accountSelect}
-                          <button type="submit" className="clay"><IconArrowUp /> {c.payContribution}</button>
-                        </ActionForm>
-                      )}
-                      {s.myTurnNow && !d.received && (
-                        <ActionForm action={receiveDaret} className="inline-form">
-                          <input type="hidden" name="id" value={d.id} />
-                          {accountSelect}
-                          <button type="submit" className="clay-outline"><IconArrowDown /> {c.receivePot}</button>
-                        </ActionForm>
-                      )}
-                    </div>
-                  )}
-                </article>
-              );
-            })}
+            {(darets as Daret[]).map((d) => (
+              <DaretItem
+                key={d.id}
+                d={d}
+                rounds={roundsByDaret.get(d.id) ?? []}
+                t={t}
+                today={today}
+                currency={currency}
+                locale={locale}
+                money={money}
+                formatMonth={formatMonth}
+                accountSelect={accountSelect}
+              />
+            ))}
           </div>
         ) : (
           <div className="empty">
@@ -166,7 +120,7 @@ export default async function CarnetPage() {
             <div className="row-2">
               <label>
                 {c.contribution} ({currency})
-                <input name="contribution" inputMode="decimal" required placeholder="500" /><FieldError name="contribution" />
+                <AmountInput name="contribution" required placeholder="500" /><FieldError name="contribution" />
               </label>
               <label>
                 {c.members}
@@ -238,7 +192,7 @@ export default async function CarnetPage() {
               </label>
               <label>
                 {c.amount} ({currency})
-                <input name="amount" inputMode="decimal" required placeholder="0,00" /><FieldError name="amount" />
+                <AmountInput name="amount" required placeholder="0,00" /><FieldError name="amount" />
               </label>
             </div>
             <div className="row-2">

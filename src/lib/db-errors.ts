@@ -13,6 +13,38 @@ function debtRule(msg: string, e: Dict["errors"]) {
   return null;
 }
 
+/**
+ * Refus liés à la daret (lot F), avec le champ du formulaire concerné :
+ * le message s'affiche sous ce champ (<FieldError>).
+ */
+export function daretRule(msg: string, e: Dict["errors"]): { error: string; field?: string } | null {
+  if (msg.includes("daret_contribution_overpaid") || msg.includes("daret_rounds_contribution_range"))
+    return { error: e.daretContributionOverpaid, field: "amount" };
+  if (msg.includes("daret_pot_overpaid") || msg.includes("daret_rounds_pot_range"))
+    return { error: e.daretPotOverpaid, field: "amount" };
+  if (msg.includes("daret_pot_not_my_turn")) return { error: e.daretPotNotMyTurn, field: "amount" };
+  if (msg.includes("daret_kind_mismatch")) return { error: e.daretKindMismatch, field: "kind" };
+  if (msg.includes("daret_terms_locked")) return { error: e.daretTermsLocked, field: "contribution" };
+  if (msg.includes("daret_paid_below_linked")) return { error: e.daretPaidBelowLinked, field: "amount" };
+  if (msg.includes("daret_link_user_locked")) return { error: e.daretLinkUserLocked };
+  if (msg.includes("daret_round_not_found")) return { error: e.daretRoundNotFound };
+  if (msg.includes("daret_closed")) return { error: e.daretClosed };
+  return null;
+}
+
+/** Message clair (fr / ar) pour une écriture de daret refusée par la base. */
+export function daretErrorMessage(error: DbError, e: Dict["errors"]): { error: string; field?: string } {
+  const rule = daretRule(error?.message ?? "", e);
+  if (rule) return rule;
+  if (error?.code === "23503") return { error: e.daretHasPayments };
+  return { error: e.saveFailed };
+}
+
+/** Champ concerné par le refus d'une transaction (montant au-delà d'un plafond…). */
+export function transactionErrorField(error: DbError, e: Dict["errors"]) {
+  return daretRule(error?.message ?? "", e)?.field;
+}
+
 /** Message clair (fr / ar) pour une transaction refusée par la base. */
 export function transactionErrorMessage(error: DbError, e: Dict["errors"]) {
   const msg = error?.message ?? "";
@@ -20,6 +52,8 @@ export function transactionErrorMessage(error: DbError, e: Dict["errors"]) {
   if (msg.includes("account_archived")) return e.accountArchived;
   const debt = debtRule(msg, e);
   if (debt) return debt;
+  const daret = daretRule(msg, e);
+  if (daret) return daret.error;
   if (error?.code === "23503") return e.accountOrCategoryNotFound;
   return e.transactionFailed;
 }
