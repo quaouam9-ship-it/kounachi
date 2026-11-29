@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { I18nProvider } from "@/components/i18n-provider";
+import { getLang } from "@/lib/i18n/server";
 import "./globals.css";
 
 // Rendu dynamique partout : chaque page reçoit le nonce CSP de sa requête.
@@ -16,10 +18,13 @@ export const viewport: Viewport = {
   themeColor: "#4f46e5",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const lang = await getLang();
   return (
-    <html lang="fr">
-      <body>{children}</body>
+    <html lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
+      <body>
+        <I18nProvider lang={lang}>{children}</I18nProvider>
+      </body>
     </html>
   );
 }

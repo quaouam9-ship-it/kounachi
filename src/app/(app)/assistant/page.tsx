@@ -1,25 +1,13 @@
 import Link from "next/link";
 import { IconChat, IconLock, IconPlus, IconSparkles, IconTrash } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
+import { fmt } from "@/lib/i18n/dict";
+import { getDict } from "@/lib/i18n/server";
 import { deleteConversation, sendMessage } from "./actions";
 import { SubmitButton, SuggestionButton } from "./submit-button";
 
 const UUID_RE = /^[0-9a-f-]{36}$/i;
 const DAILY_LIMIT = 30;
-
-const ERRORS: Record<string, string> = {
-  quota: "Limite quotidienne atteinte (30 questions sur 24 h). Réessayez plus tard.",
-  service: "L'assistant est momentanément indisponible. Réessayez dans un instant.",
-  message: "Le message doit contenir entre 1 et 4 000 caractères.",
-};
-
-const SUGGESTIONS = [
-  "Où part mon argent ce mois-ci ?",
-  "Combien mettre de côté chaque mois pour l'Aïd ?",
-  "Aide-moi à calculer ma zakat",
-  "Prépare mon budget pour Ramadan",
-  "Chhal sreft had chhar ?",
-];
 
 export default async function AssistantPage({
   searchParams,
@@ -27,6 +15,12 @@ export default async function AssistantPage({
   searchParams: Promise<{ c?: string; error?: string }>;
 }) {
   const { supabase, user } = await requireUser();
+  const t = await getDict();
+  const errors: Record<string, string> = {
+    quota: t.assistant.errorQuota,
+    service: t.assistant.errorService,
+    message: t.assistant.errorMessage,
+  };
   const { c, error } = await searchParams;
   const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
   const { count: usedToday } = await supabase
@@ -56,12 +50,12 @@ export default async function AssistantPage({
   return (
     <div className="chat-layout">
       <aside className="card">
-        <Link href="/assistant" className="btn secondary new-conv"><IconPlus /> Nouvelle conversation</Link>
+        <Link href="/assistant" className="btn secondary new-conv"><IconPlus /> {t.assistant.newConversation}</Link>
         {conversations?.length ? (
           <ul className="conv-list">
             {conversations.map((conv) => (
               <li key={conv.id}>
-                <Link href={`/assistant?c=${conv.id}`} aria-current={conv.id === current ? "page" : undefined}>
+                <Link href={`/assistant?c=${conv.id}`} aria-current={conv.id === current ? "page" : undefined} dir="auto">
                   <IconChat className="conv-icon" />
                   {conv.title}
                 </Link>
@@ -69,7 +63,7 @@ export default async function AssistantPage({
             ))}
           </ul>
         ) : (
-          <p className="muted" style={{ textAlign: "center", margin: "14px 0 0" }}>Aucune conversation.</p>
+          <p className="muted" style={{ textAlign: "center", margin: "14px 0 0" }}>{t.assistant.noConversation}</p>
         )}
       </aside>
 
@@ -77,13 +71,18 @@ export default async function AssistantPage({
         <header className="chat-header">
           <span className="ai-orb"><IconSparkles /></span>
           <div style={{ flex: 1 }}>
-            <h2>Assistant financier</h2>
-            <p><IconLock className="inline-icon" /> Privé : il ne voit que vos propres données.</p>
+            <h2>{t.assistant.title}</h2>
+            <p><IconLock className="inline-icon" /> {t.assistant.privacy}</p>
           </div>
           {current && (
             <form action={deleteConversation}>
               <input type="hidden" name="id" value={current} />
-              <button type="submit" className="icon-btn" aria-label="Supprimer cette conversation" title="Supprimer cette conversation">
+              <button
+                type="submit"
+                className="icon-btn"
+                aria-label={t.assistant.deleteConversation}
+                title={t.assistant.deleteConversation}
+              >
                 <IconTrash />
               </button>
             </form>
@@ -92,14 +91,15 @@ export default async function AssistantPage({
 
         <div className="chat">
           {messages?.length ? (
-            messages.map((m) => <div key={m.id} className={`msg ${m.role}`}>{m.content}</div>)
+            // dir="auto" : chaque message s'affiche dans le bon sens (arabe ou français).
+            messages.map((m) => <div key={m.id} className={`msg ${m.role}`} dir="auto">{m.content}</div>)
           ) : (
             <div className="empty" style={{ margin: "auto" }}>
               <span className="chip-icon ai"><IconSparkles /></span>
-              <p><strong>Posez une question sur vos finances</strong></p>
-              <p>Dépenses, budget, épargne, zakat, Aïd : l'assistant analyse vos comptes. Il comprend aussi la darija.</p>
+              <p><strong>{t.assistant.emptyTitle}</strong></p>
+              <p>{t.assistant.emptyHint}</p>
               <div className="suggestions">
-                {SUGGESTIONS.map((s) => (
+                {t.assistant.suggestions.map((s) => (
                   <form key={s} action={sendMessage}>
                     <input type="hidden" name="message" value={s} />
                     <SuggestionButton text={s} />
@@ -116,16 +116,17 @@ export default async function AssistantPage({
             name="message"
             required
             maxLength={4000}
-            placeholder="Posez votre question en français, en darija ou en arabe…"
-            aria-label="Votre message"
+            dir="auto"
+            placeholder={t.assistant.placeholder}
+            aria-label={t.assistant.yourMessage}
           />
-          {error && ERRORS[error] && <p className="error" role="alert">{ERRORS[error]}</p>}
+          {error && errors[error] && <p className="error" role="alert">{errors[error]}</p>}
           <div className="composer-row">
             <span className="quota">
               <span className="quota-bar" aria-hidden="true">
                 <i style={{ width: `${Math.min(100, (used / DAILY_LIMIT) * 100)}%` }} />
               </span>
-              {used} / {DAILY_LIMIT} questions sur 24 h
+              {fmt(t.assistant.quota, { used, limit: DAILY_LIMIT })}
             </span>
             <SubmitButton />
           </div>

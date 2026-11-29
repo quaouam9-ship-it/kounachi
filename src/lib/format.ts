@@ -5,18 +5,34 @@ export const DEFAULT_CURRENCY = "MAD";
 /** Fuseau horaire de l'application : les dates « aujourd'hui » et « ce mois-ci » suivent l'heure marocaine. */
 export const APP_TIMEZONE = "Africa/Casablanca";
 
-export function formatMoney(value: number | string, currency: string = DEFAULT_CURRENCY, locale = "fr-FR") {
+// Isolement « gauche à droite » (U+2066 … U+2069) : en arabe, le signe et les
+// chiffres restent ensemble au lieu d'être réordonnés par le sens d'écriture.
+const LTR = (s: string) => `⁦${s}⁩`;
+
+/**
+ * Montant formaté. Les chiffres suivent toujours le format « 1 250,00 » (usage au Maroc).
+ * `sign` ajoute « + » ou « − » devant le nombre.
+ */
+export function formatMoney(
+  value: number | string,
+  currency: string = DEFAULT_CURRENCY,
+  locale = "fr-FR",
+  sign: "" | "+" | "−" = "",
+) {
   const n = typeof value === "string" ? Number(value) : value;
-  // Au Maroc, on écrit « 1 250,00 DH » plutôt que « 1 250,00 MAD ».
+  const arabic = locale.startsWith("ar");
+  // Au Maroc, on écrit « 1 250,00 DH » (ou « 1 250,00 درهم » en arabe) plutôt que « MAD ».
   if (currency === "MAD") {
-    const amount = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
-    return `${amount} DH`;
+    const amount = sign + new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
+    return arabic ? `${LTR(amount)} درهم` : `${amount} DH`;
   }
+  let text: string;
   try {
-    return new Intl.NumberFormat(locale, { style: "currency", currency }).format(n);
+    text = sign + new Intl.NumberFormat("fr-FR", { style: "currency", currency }).format(n);
   } catch {
-    return `${n.toFixed(2)} ${currency}`;
+    text = `${sign}${n.toFixed(2)} ${currency}`;
   }
+  return arabic ? LTR(text) : text;
 }
 
 /** Date AAAA-MM-JJ à l'heure marocaine (décalage de `offsetDays` jours). */

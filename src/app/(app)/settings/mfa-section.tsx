@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { ActionForm } from "@/components/action-form";
+import { useI18n } from "@/components/i18n-provider";
 import {
   confirmMfaEnrollment,
   disableMfa,
@@ -10,21 +11,23 @@ import {
 } from "./mfa-actions";
 
 export function MfaSection({ enabled }: { enabled: boolean }) {
+  const { t } = useI18n();
+  const m = t.mfaSettings;
   const [enroll, setEnroll] = useState<EnrollState | null>(null);
   const [pending, startTransition] = useTransition();
 
   if (enabled) {
     return (
-      <div className="stack" style={{ display: "grid", gap: 10 }}>
-        <p className="notice">Double authentification activée : un code est demandé à chaque connexion.</p>
+      <div className="stack">
+        <p className="notice">{m.enabled}</p>
         <details className="reveal">
-          <summary>Désactiver la double authentification</summary>
+          <summary>{m.disableTitle}</summary>
           <ActionForm action={disableMfa} style={{ marginTop: 10 }}>
             <label>
-              Code à 6 chiffres de votre application
+              {m.codeFromApp}
               <input name="code" className="code-input" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required />
             </label>
-            <button type="submit" className="danger">Désactiver</button>
+            <button type="submit" className="danger">{m.disable}</button>
           </ActionForm>
         </details>
       </div>
@@ -33,47 +36,35 @@ export function MfaSection({ enabled }: { enabled: boolean }) {
 
   if (enroll?.factorId && enroll.qr) {
     return (
-      <div style={{ display: "grid", gap: 10 }}>
-        <p className="muted">
-          1. Scannez ce QR code avec une application d'authentification (Google Authenticator,
-          Microsoft Authenticator, 1Password…).
-        </p>
+      <div className="stack">
+        <p className="muted">{m.scan}</p>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={enroll.qr}
-          alt="QR code de double authentification"
-          width={200}
-          height={200}
-          className="qr"
-        />
+        <img src={enroll.qr} alt={m.qrAlt} width={200} height={200} className="qr" />
         <p className="muted">
-          Impossible de scanner ? Saisissez cette clé : <code className="secret">{enroll.secret}</code>
+          {m.cantScan} <code className="secret">{enroll.secret}</code>
         </p>
         <ActionForm action={confirmMfaEnrollment}>
           <input type="hidden" name="factor_id" value={enroll.factorId} />
           <label>
-            2. Code à 6 chiffres affiché par l'application
+            {m.step2}
             <input name="code" className="code-input" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} required />
           </label>
-          <button type="submit">Activer</button>
+          <button type="submit">{m.activate}</button>
         </ActionForm>
       </div>
     );
   }
 
   return (
-    <div style={{ display: "grid", gap: 10 }}>
-      <p className="muted">
-        Double authentification désactivée. Activez-la pour qu'un mot de passe volé ne suffise pas à
-        accéder à vos finances.
-      </p>
+    <div className="stack">
+      <p className="muted">{m.disabledText}</p>
       {enroll?.error && <p className="error" role="alert">{enroll.error}</p>}
       <button
         type="button"
         disabled={pending}
         onClick={() => startTransition(async () => setEnroll(await startMfaEnrollment()))}
       >
-        Activer la double authentification
+        {m.enableButton}
       </button>
     </div>
   );

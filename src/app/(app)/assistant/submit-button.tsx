@@ -1,13 +1,15 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
+import { useI18n } from "@/components/i18n-provider";
 import { IconSend } from "@/components/icons";
 
 export function SubmitButton() {
   const { pending } = useFormStatus();
+  const { t } = useI18n();
   return (
     <button type="submit" className="ai" disabled={pending}>
-      {pending ? "L'assistant réfléchit…" : <><IconSend /> Envoyer</>}
+      {pending ? t.assistant.thinking : <><IconSend className="flip-rtl" /> {t.assistant.send}</>}
     </button>
   );
 }

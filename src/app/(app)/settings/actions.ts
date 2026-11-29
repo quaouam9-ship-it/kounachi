@@ -7,21 +7,25 @@ import { z } from "zod";
 import type { ActionState } from "@/components/action-form";
 import { requireUser } from "@/lib/auth";
 import { CURRENCIES } from "@/lib/format";
+import { DICTS, fmt, type Dict } from "@/lib/i18n/dict";
+import { getDict } from "@/lib/i18n/server";
 import { env } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-const prefsSchema = z.object({
-  display_name: z.string().trim().max(80, "Nom trop long (80 max)."),
-  currency: z.enum(CURRENCIES, "Devise non prise en charge."),
-  ai_enabled: z.boolean(),
-});
+const prefsSchema = (e: Dict["errors"]) =>
+  z.object({
+    display_name: z.string().trim().max(80, e.nameTooLong),
+    currency: z.enum(CURRENCIES, e.currencyUnsupported),
+    ai_enabled: z.boolean(),
+  });
 
 export async function updatePreferences(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
   const { supabase, user } = await requireUser();
-  const parsed = prefsSchema.safeParse({
+  const { errors: e } = await getDict();
+  const parsed = prefsSchema(e).safeParse({
     display_name: formData.get("display_name") ?? "",
     currency: formData.get("currency"),
     ai_enabled: formData.get("ai_enabled") === "on",
@@ -35,9 +39,9 @@ export async function updatePreferences(
       .update({ currency: data.currency, ai_enabled: data.ai_enabled })
       .eq("user_id", user.id),
   ]);
-  if (p.error || s.error) return { error: "Enregistrement impossible. Réessayez." };
+  if (p.error || s.error) return { error: e.saveFailed };
   revalidatePath("/", "layout");
-  return { notice: "Préférences enregistrées." };
+  return { notice: e.preferencesSaved };
 }
 
 export type DeleteState = { error?: string };
@@ -51,12 +55,16 @@ export type DeleteState = { error?: string };
  */
 export async function deleteMyAccount(_prev: DeleteState, formData: FormData): Promise<DeleteState> {
   const { supabase, user } = await requireUser();
+  const t = await getDict();
+  const e = t.errors;
 
-  if (formData.get("confirm") !== "SUPPRIMER") {
-    return { error: "Tapez SUPPRIMER pour confirmer." };
+  // Le mot de confirmation est accepté dans les deux langues.
+  const confirm = String(formData.get("confirm") ?? "").trim();
+  if (!Object.values(DICTS).some((d) => d.settings.deleteWord === confirm)) {
+    return { error: fmt(e.typeToConfirm, { word: t.settings.deleteWord }) };
   }
   const password = String(formData.get("password") ?? "");
-  if (!user.email || !password) return { error: "Mot de passe requis." };
+  if (!user.email || !password) return { error: e.passwordRequired };
 
   // Vérification du mot de passe sur un client jetable : n'affecte pas les cookies.
   const verifier = createStatelessClient(env.supabaseUrl(), env.supabaseAnonKey(), {
@@ -66,11 +74,11 @@ export async function deleteMyAccount(_prev: DeleteState, formData: FormData): P
     email: user.email,
     password,
   });
-  if (checkError || check.user?.id !== user.id) return { error: "Mot de passe incorrect." };
+  if (checkError || check.user?.id !== user.id) return { error: e.passwordWrong };
   await verifier.auth.signOut({ scope: "local" });
 
   const { error } = await createAdminClient().auth.admin.deleteUser(user.id);
-  if (error) return { error: "La suppression a échoué. Réessayez." };
+  if (error) return { error: e.accountDeleteFailed };
 
   await supabase.auth.signOut({ scope: "local" });
   redirect("/login?deleted=1");

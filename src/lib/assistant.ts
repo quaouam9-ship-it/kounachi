@@ -19,7 +19,7 @@ Contexte : l'utilisateur vit au Maroc. La monnaie principale est le dirham (MAD,
 - la zakat : 2,5 % de l'épargne détenue pendant une année lunaire, si elle dépasse le nissab (valeur de 85 g d'or). Tu ne connais pas le cours actuel de l'or : demande-le ou invite l'utilisateur à le vérifier, et précise qu'en cas de doute il peut consulter une personne de confiance ou un savant ;
 - si l'utilisateur pose la question, tu peux mentionner l'existence des banques participatives (finance islamique) au Maroc, de façon neutre.
 
-Langue : réponds dans la langue de l'utilisateur. S'il écrit en darija (en lettres arabes ou latines, ex. « chhal sreft had chhar ? »), réponds en darija simple ; en arabe, réponds en arabe ; sinon en français. Reste clair, chaleureux et concis.
+Langue : réponds dans la langue de l'utilisateur. S'il écrit en darija (en lettres arabes ou latines, ex. « chhal sreft had chhar ? »), réponds en darija simple ; en arabe, réponds en arabe ; sinon en français. Si la langue du message est ambiguë, utilise la langue de l'interface (champ langue_interface). Reste clair, chaleureux et concis.
 Tu n'es pas un conseiller financier agréé : pour les placements, les crédits, les produits financiers précis ou les questions fiscales, donne des informations générales et recommande de consulter un professionnel.
 N'invente jamais de chiffres : si une donnée manque, dis-le.`;
 
@@ -33,7 +33,7 @@ function anthropic() {
  * Résumé des finances de l'utilisateur connecté. `supabase` est le client
  * soumis à la RLS : il est impossible d'y lire les données d'un autre compte.
  */
-export async function buildFinancialContext(supabase: SupabaseClient, userId: string) {
+export async function buildFinancialContext(supabase: SupabaseClient, userId: string, lang: "fr" | "ar" = "fr") {
   const today = localDate();
   const month = today.slice(0, 7) + "-01";
 
@@ -68,6 +68,7 @@ export async function buildFinancialContext(supabase: SupabaseClient, userId: st
       note: "Chaque compte a sa propre devise ; les montants d'une transaction sont dans la devise de son compte. Ne jamais additionner des devises différentes. Types de comptes : daret = tontine, mobile_wallet = portefeuille mobile.",
       date_du_jour: today,
       fuseau_horaire: APP_TIMEZONE,
+      langue_interface: lang === "ar" ? "arabe" : "français",
       comptes: accounts.data ?? [],
       totaux_90_jours_par_categorie: byCategory,
       transactions_recentes: (tx.data ?? []).slice(0, 60),

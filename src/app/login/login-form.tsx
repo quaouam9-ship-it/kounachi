@@ -1,65 +1,55 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useI18n } from "@/components/i18n-provider";
 import { requestPasswordReset, signIn, type FormState } from "./actions";
 
 const initial: FormState = {};
 
-export function LoginForm({
-  message,
-}: {
-  message?: { text: string; kind: "notice" | "error" };
-}) {
-  const [mode, setMode] = useState<"login" | "reset">(message?.kind === "error" ? "reset" : "login");
+export function LoginForm({ message }: { message?: "deleted" | "linkExpired" }) {
+  const { t } = useI18n();
+  const [mode, setMode] = useState<"login" | "reset">(message === "linkExpired" ? "reset" : "login");
   const [loginState, loginAction, loggingIn] = useActionState(signIn, initial);
   const [resetState, resetAction, resetting] = useActionState(requestPasswordReset, initial);
+  const kind = message === "linkExpired" ? "error" : "notice";
 
   return (
     <>
-      {mode === "login" ? (
-        <>
-          <h2>Bon retour</h2>
-          <p className="muted">Connectez-vous à votre espace personnel.</p>
-        </>
-      ) : (
-        <>
-          <h2>Mot de passe oublié</h2>
-          <p className="muted">Recevez un lien pour choisir un nouveau mot de passe.</p>
-        </>
-      )}
+      <h2>{mode === "login" ? t.login.welcome : t.login.forgotTitle}</h2>
+      <p className="muted">{mode === "login" ? t.login.intro : t.login.forgotIntro}</p>
       {message && (
-        <p className={message.kind} role={message.kind === "error" ? "alert" : "status"} style={{ marginBottom: 14 }}>
-          {message.text}
+        <p className={kind} role={kind === "error" ? "alert" : "status"} style={{ marginBottom: 14 }}>
+          {t.login[message]}
         </p>
       )}
       {mode === "login" ? (
         <form action={loginAction} className="stack">
           <label>
-            E-mail
-            <input name="email" type="email" autoComplete="username" placeholder="vous@exemple.com" required />
+            {t.login.email}
+            <input name="email" type="email" autoComplete="username" placeholder={t.login.emailPlaceholder} required />
           </label>
           <label>
-            Mot de passe
+            {t.login.password}
             <input name="password" type="password" autoComplete="current-password" required />
           </label>
           {loginState.error && <p className="error" role="alert">{loginState.error}</p>}
           <button type="submit" disabled={loggingIn} className="btn-block">
-            {loggingIn ? "Connexion…" : "Se connecter"}
+            {loggingIn ? t.login.submitting : t.login.submit}
           </button>
           <button type="button" className="link-btn" onClick={() => setMode("reset")}>
-            Mot de passe oublié ?
+            {t.login.forgotLink}
           </button>
         </form>
       ) : (
         <form action={resetAction} className="stack">
           <label>
-            E-mail
-            <input name="email" type="email" autoComplete="username" placeholder="vous@exemple.com" required />
+            {t.login.email}
+            <input name="email" type="email" autoComplete="username" placeholder={t.login.emailPlaceholder} required />
           </label>
           {resetState.notice && <p className="notice">{resetState.notice}</p>}
-          <button type="submit" disabled={resetting} className="btn-block">Envoyer le lien</button>
+          <button type="submit" disabled={resetting} className="btn-block">{t.login.sendLink}</button>
           <button type="button" className="link-btn" onClick={() => setMode("login")}>
-            Retour à la connexion
+            {t.login.back}
           </button>
         </form>
       )}

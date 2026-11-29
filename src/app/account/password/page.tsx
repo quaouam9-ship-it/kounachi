@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { AuthShell } from "@/components/auth-shell";
+import { fmt } from "@/lib/i18n/dict";
+import { getDict } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -22,12 +24,6 @@ async function setPassword(formData: FormData) {
   redirect("/dashboard");
 }
 
-const ERRORS: Record<string, string> = {
-  longueur: "Le mot de passe doit contenir au moins 12 caractères.",
-  diff: "Les deux mots de passe ne correspondent pas.",
-  refus: "Mot de passe refusé (trop faible ou identique à l'ancien).",
-};
-
 export default async function PasswordPage({
   searchParams,
 }: {
@@ -35,24 +31,30 @@ export default async function PasswordPage({
 }) {
   const { user } = await requireUser();
   const { error } = await searchParams;
+  const t = await getDict();
+  const errors: Record<string, string> = {
+    longueur: t.password.tooShort,
+    diff: t.password.mismatch,
+    refus: t.password.refused,
+  };
 
   return (
     <AuthShell>
-        <h2>Choisir un mot de passe</h2>
-        <p className="muted">Compte : {user.email}</p>
-        <form action={setPassword} className="stack">
-          <label>
-            Nouveau mot de passe (12 caractères minimum)
-            <input name="password" type="password" autoComplete="new-password" minLength={12} required />
-          </label>
-          <label>
-            Confirmer
-            <input name="confirm" type="password" autoComplete="new-password" minLength={12} required />
-          </label>
-          {error && ERRORS[error] && <p className="error" role="alert">{ERRORS[error]}</p>}
-          <button type="submit" className="btn-block">Enregistrer</button>
-        </form>
-        <p style={{ textAlign: "center", marginTop: 14 }}><Link href="/dashboard">Annuler</Link></p>
+      <h2>{t.password.title}</h2>
+      <p className="muted">{fmt(t.password.account, { email: user.email ?? "" })}</p>
+      <form action={setPassword} className="stack">
+        <label>
+          {t.password.newPassword}
+          <input name="password" type="password" autoComplete="new-password" minLength={12} required />
+        </label>
+        <label>
+          {t.password.confirm}
+          <input name="confirm" type="password" autoComplete="new-password" minLength={12} required />
+        </label>
+        {error && errors[error] && <p className="error" role="alert">{errors[error]}</p>}
+        <button type="submit" className="btn-block">{t.common.save}</button>
+      </form>
+      <p style={{ textAlign: "center", marginTop: 14 }}><Link href="/dashboard">{t.common.cancel}</Link></p>
     </AuthShell>
   );
 }

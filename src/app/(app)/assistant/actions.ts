@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { askAssistant, buildFinancialContext } from "@/lib/assistant";
+import { getDict, getLang } from "@/lib/i18n/server";
 
 const input = z.object({
   conversation_id: z.uuid().optional(),
@@ -69,7 +70,7 @@ export async function sendMessage(formData: FormData) {
     .order("created_at")
     .limit(40);
 
-  const context = await buildFinancialContext(supabase, user.id);
+  const context = await buildFinancialContext(supabase, user.id, await getLang());
   let answer: string;
   try {
     answer = await askAssistant(
@@ -78,7 +79,7 @@ export async function sendMessage(formData: FormData) {
     );
   } catch (e) {
     console.error("assistant error", e instanceof Error ? e.message : e);
-    answer = "L'assistant est momentanément indisponible. Réessayez dans un instant.";
+    answer = (await getDict()).assistant.errorService;
   }
 
   await supabase
