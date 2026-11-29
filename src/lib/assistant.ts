@@ -144,20 +144,20 @@ export async function askGemini(
     contents: history.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
     generationConfig: { maxOutputTokens: 4096 },
   });
-  const models = [...new Set([GEMINI_MODEL, GEMINI_FALLBACK_MODEL])];
+  // Modèle principal → modèle de secours tout de suite (pas d'attente inutile sur
+  // un modèle surchargé) → dernier essai sur le secours après une courte pause.
+  // Au plus 3 appels de 20 s chacun.
+  const plan = [GEMINI_MODEL, GEMINI_FALLBACK_MODEL, GEMINI_FALLBACK_MODEL];
   const delay = opts.retryDelayMs ?? 1500;
   let lastError: unknown;
-  // Au plus 2 essais par modèle (≈ 4 appels), chacun limité à 25 s.
-  for (const model of models) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        return await callGemini(model, body, apiKey);
-      } catch (e) {
-        lastError = e;
-        const transient = e instanceof GeminiHttpError ? RETRYABLE.has(e.status) : true; // délai dépassé, réseau
-        if (!transient) throw e;
-        if (attempt === 0 && delay > 0) await new Promise((r) => setTimeout(r, delay));
-      }
+  for (let i = 0; i < plan.length; i++) {
+    if (i === 2 && delay > 0) await new Promise((r) => setTimeout(r, delay));
+    try {
+      return await callGemini(plan[i], body, apiKey);
+    } catch (e) {
+      lastError = e;
+      const transient = e instanceof GeminiHttpError ? RETRYABLE.has(e.status) : true; // délai dépassé, réseau
+      if (!transient) throw e;
     }
   }
   throw lastError;
@@ -171,7 +171,7 @@ async function callGemini(model: string, body: string, apiKey: string): Promise<
       // Clé en en-tête (jamais dans l'URL, qui peut finir dans des journaux).
       headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
       body,
-      signal: AbortSignal.timeout(25_000),
+      signal: AbortSignal.timeout(20_000),
     },
   );
   if (!res.ok) throw new GeminiHttpError(res.status);

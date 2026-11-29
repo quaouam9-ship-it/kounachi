@@ -63,14 +63,12 @@ describe("askGemini", () => {
     expect(await askGemini([{ role: "user", content: "?" }], "{}", "k")).toMatch(/reformuler/);
   });
 
-  it("quota gratuit atteint partout : 2 essais par modèle puis erreur explicite, sans le corps de la réponse", async () => {
+  it("quota gratuit atteint partout : principal, secours, secours, puis erreur explicite sans le corps", async () => {
     const calls = mockFetch(429, { error: { message: "détail interne" } });
     await expect(askGemini([{ role: "user", content: "?" }], "{}", "k", { retryDelayMs: 0 })).rejects.toThrow(
       "quota gratuit atteint (429)",
     );
-    expect(calls).toHaveLength(4);
     expect(calls.map((c) => c.url.split("/models/")[1])).toEqual([
-      "gemini-flash-latest:generateContent",
       "gemini-flash-latest:generateContent",
       "gemini-flash-lite-latest:generateContent",
       "gemini-flash-lite-latest:generateContent",
@@ -94,7 +92,7 @@ describe("askGemini", () => {
         : new Response("{}", { status: 503 });
     }));
     expect(await askGemini([{ role: "user", content: "?" }], "{}", "k", { retryDelayMs: 0 })).toBe("Réponse de secours");
-    expect(urls).toHaveLength(3);
+    expect(urls).toHaveLength(2); // bascule immédiate, sans réessayer le modèle surchargé
   });
 
   it("délai dépassé : nouvel essai", async () => {
