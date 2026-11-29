@@ -26,7 +26,7 @@ export async function startMfaEnrollment(): Promise<EnrollState> {
   const { data, error } = await supabase.auth.mfa.enroll({
     factorType: "totp",
     friendlyName: `Téléphone ${new Date().toISOString().slice(0, 10)}`,
-    issuer: "Finance AI",
+    issuer: "Kounachi",
   });
   if (error || !data) {
     console.error("mfa enroll failed:", error?.code ?? error?.message);

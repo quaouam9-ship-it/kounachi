@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ActionForm } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
+import { Money } from "@/components/money";
 import { AccountCreateForm } from "@/components/account-create-form";
 import { AccountIcon } from "@/components/account-style";
 import { IconArrowDown, IconArrowUp, IconBell, IconList, IconPiggy, IconPlus, IconWallet, IconX } from "@/components/icons";
@@ -14,15 +15,13 @@ import { deleteTransaction } from "./actions";
 
 
 // Couleurs douces pour distinguer les catégories d'un coup d'œil.
+// Paires de la charte v1.1 (fond / texte), adaptées au thème clair ou sombre.
 const CATEGORY_TONES = [
-  ["#eef0ff", "#4f46e5"],
-  ["#e3f8f0", "#059669"],
-  ["#fff4de", "#d97706"],
-  ["#f3ecff", "#7c3aed"],
-  ["#e0f2fe", "#0284c7"],
-  ["#fdecee", "#e5484d"],
-  ["#fce7f3", "#db2777"],
-  ["#ecfccb", "#65a30d"],
+  ["var(--k-pill-success-bg)", "var(--k-pill-success)"],
+  ["var(--k-pill-warning-bg)", "var(--k-pill-warning)"],
+  ["var(--k-pill-info-bg)", "var(--k-pill-info)"],
+  ["var(--k-pill-danger-bg)", "var(--k-pill-danger)"],
+  ["var(--k-sage-100)", "var(--k-on-sage-100)"],
 ];
 function toneFor(name: string) {
   let h = 0;
@@ -172,20 +171,20 @@ export default async function DashboardPage() {
       <section className="hero">
         <p className="greeting">{greeting}{lang === "ar" ? "، " : ", "}{name}</p>
         <p className="label">{t.dashboard.totalBalance}</p>
-        <p className="amount">{formatMoney(mainTotal, mainCurrency, locale)}</p>
+        <p className="amount"><Money value={mainTotal} currency={mainCurrency} locale={locale} /></p>
         {sortedTotals.slice(1).map(([currency, amount]) => (
-          <p key={currency} className="amount secondary-amount">{formatMoney(amount, currency, locale)}</p>
+          <p key={currency} className="amount secondary-amount"><Money value={amount} currency={currency} locale={locale} /></p>
         ))}
         {sortedTotals.length > 1 && <p className="hero-note">{t.dashboard.perCurrencyNote}</p>}
 
         <div className="hero-stats">
           <div className="hero-stat up">
             <span><IconArrowDown /> {fmt(t.dashboard.monthIncome, { month: monthName })}</span>
-            <strong>{formatMoney(monthIncome, mainCurrency, locale, "+")}</strong>
+            <strong><Money value={monthIncome} currency={mainCurrency} locale={locale} sign="+" /></strong>
           </div>
           <div className="hero-stat down">
             <span><IconArrowUp /> {fmt(t.dashboard.monthExpense, { month: monthName })}</span>
-            <strong>{formatMoney(monthExpense, mainCurrency, locale, "−")}</strong>
+            <strong><Money value={monthExpense} currency={mainCurrency} locale={locale} sign="−" /></strong>
           </div>
           <div className="hero-stat save">
             <span><IconPiggy /> {t.dashboard.savingsRate}</span>
@@ -215,7 +214,7 @@ export default async function DashboardPage() {
                       <span>{t.accountTypes[a.type] ?? a.type} · {a.currency}</span>
                     </div>
                     <span className={`account-balance ${bal < 0 ? "neg" : ""}`}>
-                      {formatMoney(bal, a.currency, locale)}
+                      <Money value={bal} currency={a.currency} locale={locale} />
                     </span>
                   </div>
                 );
@@ -246,7 +245,7 @@ export default async function DashboardPage() {
             <p className="field-label">{t.plan.leftToSpend}</p>
             {monthIncome > 0 ? (
               <>
-                <p className={`left-amount ${leftToSpend < 0 ? "neg" : ""}`}>{money(Math.max(0, leftToSpend))}</p>
+                <p className={`left-amount ${leftToSpend < 0 ? "neg" : ""}`}><Money value={Math.max(0, leftToSpend)} currency={mainCurrency} locale={locale} /></p>
                 {leftToSpend >= 0 ? (
                   <p className="muted" style={{ margin: 0 }}>
                     {fmt(t.plan.perDay, { amount: money(leftToSpend / daysLeft), days: daysLeft })}
@@ -312,7 +311,7 @@ export default async function DashboardPage() {
                           <span>{[cat, accountLabel].filter(Boolean).join(" · ")}</span>
                         </Link>
                         <span className={`tx-amount ${tx.kind}`}>
-                          {formatMoney(tx.amount, account?.currency ?? defaultCurrency, locale, tx.kind === "income" ? "+" : "−")}
+                          <Money value={tx.amount} currency={account?.currency ?? defaultCurrency} locale={locale} sign={tx.kind === "income" ? "+" : "−"} />
                         </span>
                         <ActionForm action={deleteTransaction} className="">
                           <input type="hidden" name="id" value={tx.id} />

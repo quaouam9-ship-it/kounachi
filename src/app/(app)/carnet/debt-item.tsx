@@ -1,5 +1,6 @@
 import { ActionForm } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
+import { Money } from "@/components/money";
 import { IconArchive, IconEdit, IconPlus, IconRestore, IconTrash } from "@/components/icons";
 import { fmt, type Dict } from "@/lib/i18n/dict";
 import { debtRemaining } from "@/lib/planning";
@@ -25,6 +26,8 @@ export function DebtItem({
   today,
   accountSelect,
   linkedCount,
+  currency,
+  locale,
 }: {
   d: Debt;
   t: Dict;
@@ -33,6 +36,8 @@ export function DebtItem({
   today: string;
   accountSelect: React.ReactNode;
   linkedCount: number;
+  currency: string;
+  locale: string;
 }) {
   const c = t.carnet;
   const remaining = debtRemaining(d);
@@ -47,7 +52,7 @@ export function DebtItem({
         <div>
           <strong dir="auto">{d.person}</strong>
           <span className="muted">
-            {d.direction === "i_owe" ? c.iOwe : c.owedToMe} · {money(d.amount)}
+            {d.direction === "i_owe" ? c.iOwe : c.owedToMe} · <Money value={d.amount} currency={currency} locale={locale} />
             {d.note && <> · <span dir="auto">{d.note}</span></>}
           </span>
         </div>

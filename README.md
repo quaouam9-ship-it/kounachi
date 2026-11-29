@@ -1,4 +1,4 @@
-# Finance AI — espaces financiers privés multi-utilisateurs
+# Kounachi · كناشي — carnets financiers privés pour la famille
 
 Chaque personne (moi, maman, puis d'autres membres de la famille) a **son propre
 compte**, **son propre espace financier**, **son propre assistant IA** et ses

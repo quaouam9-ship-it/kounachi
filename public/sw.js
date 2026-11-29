@@ -1,9 +1,9 @@
-// Service worker de Finance AI : mode hors connexion minimal et sûr.
+// Service worker de Kounachi : mode hors connexion minimal et sûr.
 // - Seule la page publique /offline (sans aucune donnée privée) et ses fichiers
 //   statiques sont mis en cache.
 // - Les pages privées ne sont JAMAIS mises en cache : sans réseau, on affiche
 //   la page de saisie hors connexion à la place.
-const CACHE = "finance-ai-offline-v1";
+const CACHE = "kounachi-offline-v2"; // nouvelle charte : l'ancien cache est supprimé à l'activation
 const OFFLINE_URL = "/offline";
 
 async function cacheOfflinePage() {

@@ -77,7 +77,7 @@ export async function GET(request: NextRequest) {
     headers: {
       ...headers,
       "Content-Type": "application/json; charset=utf-8",
-      "Content-Disposition": `attachment; filename="finance-ai-sauvegarde-${stamp}.json"`,
+      "Content-Disposition": `attachment; filename="kounachi-sauvegarde-${stamp}.json"`,
     },
   });
 }

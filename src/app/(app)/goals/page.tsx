@@ -66,7 +66,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
       {activeGoals.length ? (
         <div className="grid">
           {activeGoals.map((g) => (
-            <GoalCard key={g.id} g={g} t={t} money={money} formatDate={formatDate} today={today} />
+            <GoalCard key={g.id} g={g} t={t} money={money} formatDate={formatDate} today={today} currency={currency} locale={locale} />
           ))}
         </div>
       ) : (
@@ -85,7 +85,7 @@ export default async function GoalsPage({ searchParams }: { searchParams: Promis
           </summary>
           <div className="grid" style={{ marginTop: 14 }}>
             {closedGoals.map((g) => (
-              <GoalCard key={g.id} g={g} t={t} money={money} formatDate={formatDate} today={today} />
+              <GoalCard key={g.id} g={g} t={t} money={money} formatDate={formatDate} today={today} currency={currency} locale={locale} />
             ))}
           </div>
         </details>

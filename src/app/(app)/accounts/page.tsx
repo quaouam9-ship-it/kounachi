@@ -2,6 +2,7 @@ import { AccountCreateForm } from "@/components/account-create-form";
 import { AccountIcon } from "@/components/account-style";
 import { ActionForm } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
+import { Money } from "@/components/money";
 import { IconArchive, IconEdit, IconRestore, IconWallet } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 import { accountBalances } from "@/lib/balances";
@@ -88,7 +89,7 @@ export default async function AccountsPage() {
             <strong dir="auto">{a.name}</strong>
             <span>{t.accountTypes[a.type] ?? a.type} · {a.currency} · {fmt(t.accounts.operations, { count })}</span>
           </div>
-          <span className={`account-balance ${balance < 0 ? "neg" : ""}`}>{formatMoney(balance, a.currency, locale)}</span>
+          <span className={`account-balance ${balance < 0 ? "neg" : ""}`}><Money value={balance} currency={a.currency} locale={locale} /></span>
         </div>
         <div className="account-actions">
           <EditAccount a={a} t={t} txCount={count} />

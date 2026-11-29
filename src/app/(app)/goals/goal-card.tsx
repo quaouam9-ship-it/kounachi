@@ -1,5 +1,6 @@
 import { ActionForm } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
+import { Money } from "@/components/money";
 import { IconArchive, IconBook, IconEdit, IconMoon, IconPlus, IconRestore, IconSheep, IconSun, IconTarget, IconTrash } from "@/components/icons";
 import { fmt, type Dict } from "@/lib/i18n/dict";
 import { daysBetween, monthlyNeeded, type GoalKind } from "@/lib/planning";
@@ -32,12 +33,16 @@ export function GoalCard({
   money,
   formatDate,
   today,
+  currency,
+  locale,
 }: {
   g: Goal;
   t: Dict;
   money: (n: number) => string;
   formatDate: (d: string) => string;
   today: string;
+  currency: string;
+  locale: string;
 }) {
   const { Icon, tone } = KIND_STYLE[(g.kind as GoalKind) ?? "custom"] ?? KIND_STYLE.custom;
   const target = Number(g.target_amount);
@@ -60,7 +65,7 @@ export function GoalCard({
         </form>
       </div>
       <p className="goal-amounts">
-        <strong>{money(saved)}</strong> <span className="muted">/ {money(target)}</span>
+        <strong><Money value={saved} currency={currency} locale={locale} /></strong> <span className="muted">/ <Money value={target} currency={currency} locale={locale} /></span>
         {closed && <span className="badge" style={{ marginInlineStart: 8 }}>{t.goals.closedTag}</span>}
       </p>
       <div className="progress" aria-hidden="true"><i style={{ width: `${pct}%` }} /></div>

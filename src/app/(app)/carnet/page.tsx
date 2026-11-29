@@ -1,5 +1,6 @@
 import { ActionForm } from "@/components/action-form";
 import { ConfirmButton } from "@/components/confirm-button";
+import { Money } from "@/components/money";
 import { IconArrowDown, IconArrowUp, IconCircleUsers, IconNotebook, IconPlus, IconTrash } from "@/components/icons";
 import { requireUser } from "@/lib/auth";
 import { DEFAULT_CURRENCY, formatMoney, localDate } from "@/lib/format";
@@ -94,7 +95,7 @@ export default async function CarnetPage() {
                     <div>
                       <strong dir="auto">{d.name}</strong>
                       <span className="muted">
-                        {money(d.contribution)} × {d.members} · {fmt(c.pot, { amount: money(s.pot) })}
+                        <Money value={d.contribution} currency={currency} locale={locale} /> × {d.members} · {fmt(c.pot, { amount: money(s.pot) })}
                       </span>
                     </div>
                     <form action={deleteDaret}>
@@ -193,14 +194,14 @@ export default async function CarnetPage() {
           <h2><span className="chip-icon"><IconNotebook /></span>{c.debtsTitle}</h2>
         </div>
         <div className="debt-totals">
-          <div className="debt-total owe"><span>{c.iOweTotal}</span><strong>{money(iOwe)}</strong></div>
-          <div className="debt-total owed"><span>{c.owedTotal}</span><strong>{money(owed)}</strong></div>
+          <div className="debt-total owe"><span>{c.iOweTotal}</span><strong><Money value={iOwe} currency={currency} locale={locale} /></strong></div>
+          <div className="debt-total owed"><span>{c.owedTotal}</span><strong><Money value={owed} currency={currency} locale={locale} /></strong></div>
         </div>
 
         {activeDebts.length ? (
           <div className="item-list">
             {activeDebts.map((d) => (
-              <DebtItem key={d.id} d={d} t={t} money={money} formatDate={formatDate} today={today} accountSelect={accountSelect} linkedCount={linked.get(d.id) ?? 0} />
+              <DebtItem key={d.id} d={d} t={t} money={money} currency={currency} locale={locale} formatDate={formatDate} today={today} accountSelect={accountSelect} linkedCount={linked.get(d.id) ?? 0} />
             ))}
           </div>
         ) : (
@@ -215,7 +216,7 @@ export default async function CarnetPage() {
             <summary>{fmt(c.finishedSection, { count: finishedDebts.length })}</summary>
             <div className="item-list" style={{ marginTop: 12 }}>
               {finishedDebts.map((d) => (
-                <DebtItem key={d.id} d={d} t={t} money={money} formatDate={formatDate} today={today} accountSelect={accountSelect} linkedCount={linked.get(d.id) ?? 0} />
+                <DebtItem key={d.id} d={d} t={t} money={money} currency={currency} locale={locale} formatDate={formatDate} today={today} accountSelect={accountSelect} linkedCount={linked.get(d.id) ?? 0} />
               ))}
             </div>
           </details>
